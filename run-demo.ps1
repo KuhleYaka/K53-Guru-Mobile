@@ -33,9 +33,9 @@ Set-Location "$root\firebase"
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "npx -y firebase-tools@13 emulators:start --project demo-k53 --only auth,firestore,storage"
 Write-Host "Waiting for emulators..." -ForegroundColor Yellow
 for ($i = 0; $i -lt 60; $i++) {
-  try { Invoke-WebRequest -UseBasicParsing "http://localhost:8080" -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 3 }
+  try { Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8080" -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 3 }
 }
-$env:FIRESTORE_EMULATOR_HOST = "localhost:8080"
+$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080"
 $env:GCLOUD_PROJECT = "demo-k53"
 node "$root\firebase\functions\lib\scripts\seed.js"
 
