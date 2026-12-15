@@ -15,8 +15,8 @@ service firebase.storage {
     }
 
     // Lesson videos: videos/{lessonId}.mp4. Free lessons for everyone, the rest for subscribers.
-    match /videos/{lessonId}.mp4 {
-      allow read: if signedIn() && (isAdmin() || lessonIsFree(lessonId) || isPremium());
+    match /videos/{file} {
+      allow read: if signedIn() && (isAdmin() || lessonIsFree(file.split('[.]')[0]) || isPremium());
       allow write: if isAdmin()
         && request.resource.contentType.matches('video/.*')
         && request.resource.size < 2 * 1024 * 1024 * 1024;
