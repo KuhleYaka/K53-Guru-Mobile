@@ -44,6 +44,16 @@ jobs:
           sed -i 's|<title>.*</title>|<title>K53 Guru</title>|' build/web/index.html
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
+          # No offline caching for the preview: visitors always get the latest
+          # version. This worker also clears caches left by older deploys.
+          cat > build/web/flutter_service_worker.js <<'JS'
+          self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil((async () => {
+            for (const k of await caches.keys()) await caches.delete(k);
+            await self.registration.unregister();
+            for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url);
+          })()));
+          JS
           for f in favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png; do
             cp assets/brand/k53-guru-logo.png "build/web/$f"
           done
