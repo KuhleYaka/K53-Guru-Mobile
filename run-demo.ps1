@@ -1,9 +1,10 @@
 # K53 Guru: run the app locally on an Android emulator against local Firebase emulators.
 # No Firebase account needed. In VS Code: open this file, then Terminal > Run Active File.
 $ErrorActionPreference = "Continue"
+$env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 $root = $PSScriptRoot
 function Need($cmd, $hint) {
-  if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { Write-Host "Missing: $cmd. $hint" -ForegroundColor Red; Read-Host "Press Enter to close"; exit 1 }
+  if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { Write-Host "Missing: $cmd. $hint Run install-deps.ps1 first." -ForegroundColor Red; exit 1 }
 }
 Need flutter "Install Flutter: https://docs.flutter.dev/get-started/install/windows"
 Need node "Install Node.js LTS: https://nodejs.org"
