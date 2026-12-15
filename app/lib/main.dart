@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -31,7 +32,8 @@ Future<void> main() async {
 
   FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
 
-  await Future.wait([Ads.init(), Billing.init()]);
+  // Ads and store billing exist only on Android/iOS; the web build is a preview.
+  if (!kIsWeb) await Future.wait([Ads.init(), Billing.init()]);
 
   runApp(const ProviderScope(child: K53GuruApp()));
 }
@@ -63,12 +65,29 @@ class K53GuruApp extends ConsumerWidget {
         final mq = MediaQuery.of(context);
         // Respect the phone's text size, then apply the in-app multiplier (max 2x).
         final scale = (mq.textScaler.scale(1) * access.textScale).clamp(1.0, 2.0);
-        return MediaQuery(
+        final app = MediaQuery(
           data: mq.copyWith(
             textScaler: TextScaler.linear(scale),
             disableAnimations: access.reduceMotion || mq.disableAnimations,
           ),
           child: child!,
+        );
+        if (!kIsWeb) return app;
+        // Browser preview: show the app in a phone-sized frame.
+        return ColoredBox(
+          color: const Color(0xFF2A2A2A),
+          child: Center(
+            child: Container(
+              width: 412,
+              height: 880,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(36),
+                border: Border.all(color: const Color(0xFF111111), width: 10),
+              ),
+              child: MediaQuery(data: mq.copyWith(size: const Size(392, 860)), child: app),
+            ),
+          ),
         );
       },
     );

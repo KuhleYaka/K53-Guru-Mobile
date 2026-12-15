@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -81,7 +82,7 @@ class _FreeUserBannerState extends ConsumerState<FreeUserBanner> {
   @override
   Widget build(BuildContext context) {
     final premium = ref.watch(isPremiumProvider);
-    if (premium) return const SizedBox.shrink();
+    if (premium || kIsWeb) return const SizedBox.shrink();
     _load();
     if (!_loaded || _ad == null) return const SizedBox(height: 50);
     return Semantics(

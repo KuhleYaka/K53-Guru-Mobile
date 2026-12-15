@@ -15,7 +15,7 @@ class Billing {
 
   static bool _configured = false;
 
-  static bool get available => Platform.isAndroid ? _androidKey.isNotEmpty : _iosKey.isNotEmpty;
+  static bool get available => !kIsWeb && (Platform.isAndroid ? _androidKey.isNotEmpty : _iosKey.isNotEmpty);
 
   static Future<void> init() async {
     if (_configured || !available) return;
