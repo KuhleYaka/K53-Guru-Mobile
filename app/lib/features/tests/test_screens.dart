@@ -203,7 +203,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     _timer?.cancel();
     final qs = _questions!;
     final result = TestEngine.score(qs, _answers, format: widget.mock ? _format : null);
-    final uid = ref.read(authProvider).valueOrNull?.uid;
+    final uid = ref.read(authProvider).valueOrNull;
     if (uid != null) {
       await ref.read(repoProvider).saveAttempt(
             uid,

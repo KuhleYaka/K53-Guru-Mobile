@@ -1,0 +1,53 @@
+name: Deploy web preview
+
+# Builds the app in preview mode (built-in sample data, no Firebase) and
+# publishes it to GitHub Pages so it can be shared as a link.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Add web platform
+        run: '[ -d web ] || flutter create . --org za.co.k53guru --project-name k53_guru --platforms web'
+
+      - run: flutter pub get
+
+      - name: Build
+        run: >
+          flutter build web --release
+          --base-href "/${{ github.event.repository.name }}/"
+          --dart-define=DEMO_MODE=true
+
+      - name: Page title and SPA fallback
+        run: |
+          sed -i 's|<title>.*</title>|<title>K53 Guru</title>|' build/web/index.html
+          cp build/web/index.html build/web/404.html
+          touch build/web/.nojekyll
+
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: app/build/web
+          publish_branch: gh-pages
+          force_orphan: true

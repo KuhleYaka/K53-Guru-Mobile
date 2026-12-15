@@ -1,16 +1,21 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/tests/test_engine.dart';
 import 'models.dart';
+import 'demo_repository.dart';
 import 'repository.dart';
 
-final repoProvider = Provider<K53Repository>((_) => K53Repository());
+/// Build with --dart-define=DEMO_MODE=true for a self-contained preview
+/// (no Firebase needed), e.g. the GitHub Pages link shared with the client.
+const demoMode = bool.fromEnvironment('DEMO_MODE');
 
-final authProvider = StreamProvider<User?>((ref) => ref.watch(repoProvider).authChanges());
+final repoProvider = Provider<K53Repository>((_) => demoMode ? DemoRepository() : K53Repository());
+
+/// Signed-in user id, or null.
+final authProvider = StreamProvider<String?>((ref) => ref.watch(repoProvider).authChanges());
 
 final currentUserProvider = StreamProvider<AppUser?>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(null);
   return ref.watch(repoProvider).watchUser(uid);
 });
@@ -47,13 +52,13 @@ final testFormatProvider = FutureProvider<TestFormat>((ref) {
 });
 
 final progressProvider = StreamProvider<Map<String, ModuleProgress>>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(const {});
   return ref.watch(repoProvider).watchProgress(uid);
 });
 
 final sectionBestProvider = StreamProvider<Map<TestSection, double>>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(const {});
   return ref.watch(repoProvider).watchSectionBest(uid);
 });
@@ -66,7 +71,7 @@ final schoolProvider = StreamProvider.family<School?, String>(
 );
 
 final myBookingsProvider = StreamProvider<List<Booking>>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(const []);
   return ref.watch(repoProvider).watchMyBookings(uid);
 });

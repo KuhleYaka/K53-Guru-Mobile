@@ -8,13 +8,13 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 
 final ownedSchoolProvider = StreamProvider<School?>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(null);
   return ref.watch(repoProvider).watchOwnedSchool(uid);
 });
 
 final schoolBookingsProvider = StreamProvider<List<Booking>>((ref) {
-  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  final uid = ref.watch(authProvider).valueOrNull;
   if (uid == null) return Stream.value(const []);
   return ref.watch(repoProvider).watchSchoolBookings(uid);
 });
@@ -236,7 +236,7 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
             busy: _busy,
             onPressed: () async {
               if (!_form.currentState!.validate() || _codes.isEmpty) return;
-              final uid = ref.read(authProvider).valueOrNull?.uid;
+              final uid = ref.read(authProvider).valueOrNull;
               if (uid == null) return;
               setState(() => _busy = true);
               try {

@@ -273,7 +273,7 @@ class _GoalScreenState extends ConsumerState<GoalScreen> {
   ];
 
   Future<void> _save() async {
-    final uid = ref.read(authProvider).valueOrNull?.uid;
+    final uid = ref.read(authProvider).valueOrNull;
     if (uid == null) return;
     setState(() => _busy = true);
     await ref.read(repoProvider).updateUser(uid, {

@@ -16,22 +16,28 @@ class K53Repository {
     FirebaseFirestore? db,
     FirebaseStorage? storage,
     FirebaseFunctions? functions,
-  })  : auth = auth ?? FirebaseAuth.instance,
-        db = db ?? FirebaseFirestore.instance,
-        storage = storage ?? FirebaseStorage.instance,
-        functions = functions ?? FirebaseFunctions.instanceFor(region: 'africa-south1');
+  })  : _auth = auth,
+        _db = db,
+        _storage = storage,
+        _functions = functions;
 
-  final FirebaseAuth auth;
-  final FirebaseFirestore db;
-  final FirebaseStorage storage;
-  final FirebaseFunctions functions;
+  // Resolved lazily so DemoRepository never touches Firebase.
+  final FirebaseAuth? _auth;
+  final FirebaseFirestore? _db;
+  final FirebaseStorage? _storage;
+  final FirebaseFunctions? _functions;
+  FirebaseAuth get auth => _auth ?? FirebaseAuth.instance;
+  FirebaseFirestore get db => _db ?? FirebaseFirestore.instance;
+  FirebaseStorage get storage => _storage ?? FirebaseStorage.instance;
+  FirebaseFunctions get functions => _functions ?? FirebaseFunctions.instanceFor(region: 'africa-south1');
 
   CollectionReference<Json> get _users => db.collection('users');
   DocumentReference<Json> _user(String uid) => _users.doc(uid);
 
   // ---------- Auth ----------
 
-  Stream<User?> authChanges() => auth.authStateChanges();
+  /// Emits the signed-in user's uid, or null.
+  Stream<String?> authChanges() => auth.authStateChanges().map((u) => u?.uid);
 
   Future<void> signUp({
     required String name,

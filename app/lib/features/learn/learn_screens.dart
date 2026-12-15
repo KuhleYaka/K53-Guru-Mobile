@@ -249,7 +249,7 @@ class LessonScreen extends ConsumerWidget {
                   label: 'Mark as watched',
                   icon: Icons.check,
                   onPressed: () async {
-                    final uid = ref.read(authProvider).valueOrNull?.uid;
+                    final uid = ref.read(authProvider).valueOrNull;
                     if (uid == null) return;
                     await ref.read(repoProvider).markLessonDone(uid, lesson);
                     if (context.mounted) showSnack(context, 'Nice! Lesson done.');
@@ -318,7 +318,7 @@ class _PlayerState extends ConsumerState<_Player> {
       final url = await ref.read(repoProvider).videoUrl(widget.lesson.videoPath);
       final video = VideoPlayerController.networkUrl(
         Uri.parse(url),
-        closedCaptionFile: settings.captions ? _captions(lang) : null,
+        closedCaptionFile: settings.captions && !demoMode ? _captions(lang) : null,
       );
       await video.initialize();
       if (!mounted) {

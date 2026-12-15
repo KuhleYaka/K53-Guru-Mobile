@@ -108,6 +108,16 @@ class _SubscribeScreenState extends ConsumerState<SubscribeScreen> {
           const SizedBox(height: 22),
           if (_loading)
             const Center(child: CircularProgressIndicator(color: K53Colors.ink))
+          else if (_package == null && demoMode)
+            K53Button(
+              label: 'Subscribe for R60 (preview)',
+              background: K53Colors.red,
+              foreground: K53Colors.white,
+              shadow: K53Colors.ink,
+              onPressed: () => ref.read(repoProvider).updateUser(user?.uid ?? '', {
+                'premiumUntil': DateTime.now().add(const Duration(days: 30)),
+              }),
+            )
           else if (_package == null)
             const Text('Subscriptions are not set up on this build yet.', textAlign: TextAlign.center)
           else

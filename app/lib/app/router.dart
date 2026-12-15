@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -21,7 +20,7 @@ import 'theme.dart';
 const _publicPaths = {'/splash', '/welcome', '/auth'};
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final auth = ValueNotifier<AsyncValue<User?>>(const AsyncLoading());
+  final auth = ValueNotifier<AsyncValue<String?>>(const AsyncLoading());
   ref.listen(authProvider, (_, next) => auth.value = next, fireImmediately: true);
   ref.onDispose(auth.dispose);
 

@@ -20,6 +20,10 @@ const _useEmulators = bool.fromEnvironment('USE_EMULATORS');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (demoMode) {
+    runApp(const ProviderScope(child: K53GuruApp()));
+    return;
+  }
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   if (_useEmulators) {
@@ -48,8 +52,9 @@ class K53GuruApp extends ConsumerWidget {
 
     // Keep RevenueCat tied to the signed-in Firebase user.
     ref.listen(authProvider, (prev, next) {
-      final uid = next.valueOrNull?.uid;
-      if (uid != null && uid != prev?.valueOrNull?.uid) {
+      final uid = next.valueOrNull;
+      if (demoMode) return;
+      if (uid != null && uid != prev?.valueOrNull) {
         Billing.identify(uid);
       } else if (uid == null && prev?.valueOrNull != null) {
         Billing.reset();
