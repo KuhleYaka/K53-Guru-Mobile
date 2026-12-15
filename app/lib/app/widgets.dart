@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import 'theme.dart';
@@ -11,11 +10,11 @@ class GuruPortrait extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-        'assets/brand/portrait-k53.svg',
+  Widget build(BuildContext context) => Image.asset(
+        'assets/brand/k53-guru-logo.png',
         width: size,
         height: size,
-        semanticsLabel: 'The K53 Guru',
+        semanticLabel: 'The K53 Guru',
       );
 }
 
@@ -25,11 +24,11 @@ class K53Logo extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => SvgPicture.asset(
-        'assets/brand/logo-k53.svg',
+  Widget build(BuildContext context) => Image.asset(
+        'assets/brand/k53-guru-logo.png',
         width: size,
         height: size,
-        semanticsLabel: 'K53 Guru logo',
+        semanticLabel: 'K53 Guru logo',
       );
 }
 

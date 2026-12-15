@@ -44,6 +44,9 @@ jobs:
           sed -i 's|<title>.*</title>|<title>K53 Guru</title>|' build/web/index.html
           cp build/web/index.html build/web/404.html
           touch build/web/.nojekyll
+          for f in favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png; do
+            cp assets/brand/k53-guru-logo.png "build/web/$f"
+          done
 
       - uses: peaceiris/actions-gh-pages@v4
         with:
