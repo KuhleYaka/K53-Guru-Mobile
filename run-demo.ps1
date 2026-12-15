@@ -42,8 +42,9 @@ Set-Location "$root\app"
 $devices = flutter devices --machine | ConvertFrom-Json
 if (-not ($devices | Where-Object { $_.targetPlatform -like "android*" })) {
   Write-Host "Starting an Android emulator..." -ForegroundColor Yellow
-  $emu = (flutter emulators --machine 2>$null | ConvertFrom-Json) | Select-Object -First 1
-  if ($emu) { flutter emulators --launch $emu.id; Start-Sleep 40 } else { Write-Host "No Android emulator found. Create one in Android Studio > Device Manager, or plug in a phone." -ForegroundColor Red }
+  $line = flutter emulators | Select-String ([char]0x2022) | Select-Object -First 1
+  $emuId = if ($line) { ($line.ToString() -split [char]0x2022)[0].Trim() } else { $null }
+  if ($emuId) { flutter emulators --launch $emuId; Start-Sleep 40 } else { Write-Host "No Android emulator found. Create one in Android Studio > Device Manager, or plug in a phone." -ForegroundColor Red }
 }
 Write-Host "Running K53 Guru..." -ForegroundColor Green
 flutter run --dart-define=USE_EMULATORS=true
