@@ -18,20 +18,21 @@ class DefaultFirebaseOptions {
     }
   }
 
+  // Demo values: work with the local Firebase emulators (project "demo-k53").
   static const android = FirebaseOptions(
-    apiKey: 'REPLACE_ME',
-    appId: 'REPLACE_ME',
-    messagingSenderId: 'REPLACE_ME',
-    projectId: 'k53-guru',
-    storageBucket: 'k53-guru.appspot.com',
+    apiKey: 'demo-api-key',
+    appId: '1:000000000000:android:0000000000000000',
+    messagingSenderId: '000000000000',
+    projectId: 'demo-k53',
+    storageBucket: 'demo-k53.appspot.com',
   );
 
   static const ios = FirebaseOptions(
-    apiKey: 'REPLACE_ME',
-    appId: 'REPLACE_ME',
-    messagingSenderId: 'REPLACE_ME',
-    projectId: 'k53-guru',
-    storageBucket: 'k53-guru.appspot.com',
+    apiKey: 'demo-api-key',
+    appId: '1:000000000000:ios:0000000000000000',
+    messagingSenderId: '000000000000',
+    projectId: 'demo-k53',
+    storageBucket: 'demo-k53.appspot.com',
     iosBundleId: 'za.co.k53guru.k53Guru',
   );
 }
