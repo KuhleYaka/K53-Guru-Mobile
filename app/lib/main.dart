@@ -68,29 +68,38 @@ class K53GuruApp extends ConsumerWidget {
       routerConfig: router,
       builder: (context, child) {
         final mq = MediaQuery.of(context);
+        // On a desktop browser the app is shown in a phone frame; on phones it fills the screen.
+        final framed = kIsWeb && mq.size.width >= 520;
+        final base = framed
+            ? mq.copyWith(size: const Size(392, 860), padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero)
+            : mq;
         // Respect the phone's text size, then apply the in-app multiplier (max 2x).
         final scale = (mq.textScaler.scale(1) * access.textScale).clamp(1.0, 2.0);
         final app = MediaQuery(
-          data: mq.copyWith(
+          data: base.copyWith(
             textScaler: TextScaler.linear(scale),
             disableAnimations: access.reduceMotion || mq.disableAnimations,
           ),
           child: child!,
         );
-        if (!kIsWeb) return app;
-        // Browser preview: show the app in a phone-sized frame.
+        if (!framed) return app;
         return ColoredBox(
           color: const Color(0xFF2A2A2A),
           child: Center(
-            child: Container(
-              width: 412,
-              height: 880,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(36),
-                border: Border.all(color: const Color(0xFF111111), width: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: FittedBox(
+                child: Container(
+                  width: 412,
+                  height: 880,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(36),
+                    border: Border.all(color: const Color(0xFF111111), width: 10),
+                  ),
+                  child: app,
+                ),
               ),
-              child: MediaQuery(data: mq.copyWith(size: const Size(392, 860)), child: app),
             ),
           ),
         );
