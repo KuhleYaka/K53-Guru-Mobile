@@ -17,4 +17,5 @@ if (-not $up) {
 Set-Location "$root\app"
 if (-not (Test-Path "web")) { flutter create . --org za.co.k53guru --project-name k53_guru --platforms web }
 flutter pub get
-flutter run -d chrome --dart-define=USE_EMULATORS=true --dart-define=EMULATOR_HOST=localhost
+$dev = if (flutter devices | Select-String 'chrome') { 'chrome' } else { 'edge' }
+flutter run -d $dev --dart-define=USE_EMULATORS=true --dart-define=EMULATOR_HOST=localhost
