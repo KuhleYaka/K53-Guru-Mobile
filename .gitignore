@@ -1,0 +1,28 @@
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/.packages
+app/ios/Pods/
+app/ios/.symlinks/
+app/android/.gradle/
+app/android/local.properties
+*.iml
+.idea/
+
+# Firebase
+firebase/functions/node_modules/
+firebase/functions/lib/
+firebase/.firebase/
+firebase/firebase-debug.log
+firebase/*-debug.log
+.firebaserc
+
+# Secrets
+key.json
+*.keystore
+*.jks
+google-services.json
+GoogleService-Info.plist
+.env

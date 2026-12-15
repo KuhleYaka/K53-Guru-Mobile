@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Needs cross-service rules (Storage reading Firestore). The first deploy asks to enable it.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function isPremium() {
+      let u = firestore.get(/databases/(default)/documents/users/$(request.auth.uid));
+      return u != null && u.data.get('premiumUntil', null) != null && u.data.premiumUntil > request.time;
+    }
+    function lessonIsFree(lessonId) {
+      return firestore.get(/databases/(default)/documents/lessons/$(lessonId)).data.get('free', false) == true;
+    }
+
+    // Lesson videos: videos/{lessonId}.mp4. Free lessons for everyone, the rest for subscribers.
+    match /videos/{lessonId}.mp4 {
+      allow read: if signedIn() && (isAdmin() || lessonIsFree(lessonId) || isPremium());
+      allow write: if isAdmin()
+        && request.resource.contentType.matches('video/.*')
+        && request.resource.size < 2 * 1024 * 1024 * 1024;
+    }
+
+    // Captions (WebVTT), thumbnails and sign images: any learner can read.
+    match /captions/{file} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /thumbs/{file} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && request.resource.contentType.matches('image/.*');
+    }
+    match /signs/{file} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

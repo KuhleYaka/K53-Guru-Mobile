@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    // Admin is a custom claim set by the setAdmin function or scripts/make-admin.
+    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- Users ----------
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+
+      // New learners can't make themselves admin, a school or premium.
+      allow create: if isMe(uid)
+        && request.resource.data.role == 'learner'
+        && !('premiumUntil' in request.resource.data)
+        && !('schoolId' in request.resource.data);
+
+      // Learners edit profile fields only. premiumUntil comes from the RevenueCat webhook.
+      allow update: if isMe(uid)
+        && changes().hasOnly(['name', 'phone', 'licenceCode', 'goalDate', 'language']);
+
+      match /progress/{moduleId} {
+        allow read, write: if isMe(uid);
+      }
+      match /attempts/{attemptId} {
+        allow read: if isMe(uid) || isAdmin();
+        allow create: if isMe(uid);
+      }
+    }
+
+    // ---------- Course content (owner publishes, learners read) ----------
+    match /modules/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /lessons/{id} {
+      allow read: if signedIn() && (resource.data.published == true || isAdmin());
+      allow write: if isAdmin();
+    }
+    match /signs/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /questions/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ---------- Driving schools ----------
+    match /schools/{id} {
+      allow read: if resource.data.status == 'approved'
+        || (signedIn() && resource.data.ownerUid == request.auth.uid)
+        || isAdmin();
+
+      // Anyone signed in can apply; listing starts as pending.
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+
+      // Owners may edit their description; vetting is done by the vetSchool function.
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.ownerUid == request.auth.uid
+            && changes().hasOnly(['about', 'phone', 'priceFrom', 'codes']));
+    }
+
+    // ---------- Bookings ----------
+    match /bookings/{id} {
+      function school(sid) { return get(/databases/$(database)/documents/schools/$(sid)).data; }
+
+      allow read: if signedIn() && (
+        resource.data.learnerUid == request.auth.uid ||
+        resource.data.schoolOwnerUid == request.auth.uid ||
+        isAdmin());
+
+      allow create: if signedIn()
+        && request.resource.data.learnerUid == request.auth.uid
+        && request.resource.data.status == 'requested'
+        && school(request.resource.data.schoolId).status == 'approved'
+        && request.resource.data.schoolOwnerUid == school(request.resource.data.schoolId).ownerUid;
+
+      allow update: if signedIn() && changes().hasOnly(['status', 'updatedAt']) && (
+        // School: requested -> accepted/declined, accepted -> completed
+        (resource.data.schoolOwnerUid == request.auth.uid && (
+          (resource.data.status == 'requested' && request.resource.data.status in ['accepted', 'declined']) ||
+          (resource.data.status == 'accepted' && request.resource.data.status == 'completed'))) ||
+        // Learner: may cancel before it is completed
+        (resource.data.learnerUid == request.auth.uid
+          && resource.data.status in ['requested', 'accepted']
+          && request.resource.data.status == 'cancelled') ||
+        isAdmin());
+    }
+
+    // ---------- Server-only collections ----------
+    match /commissions/{id} { allow read: if isAdmin(); }
+    match /subscriptionEvents/{id} { allow read: if isAdmin(); }
+    match /audit/{id} { allow read: if isAdmin(); }
+  }
+}

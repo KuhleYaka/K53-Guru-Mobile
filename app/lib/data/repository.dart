@@ -1,0 +1,319 @@
+import 'dart:io';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+
+import '../features/tests/test_engine.dart';
+import 'models.dart';
+
+/// All Firebase access goes through this class so screens stay simple
+/// and the backend can be swapped for emulators in development.
+class K53Repository {
+  K53Repository({
+    FirebaseAuth? auth,
+    FirebaseFirestore? db,
+    FirebaseStorage? storage,
+    FirebaseFunctions? functions,
+  })  : auth = auth ?? FirebaseAuth.instance,
+        db = db ?? FirebaseFirestore.instance,
+        storage = storage ?? FirebaseStorage.instance,
+        functions = functions ?? FirebaseFunctions.instanceFor(region: 'africa-south1');
+
+  final FirebaseAuth auth;
+  final FirebaseFirestore db;
+  final FirebaseStorage storage;
+  final FirebaseFunctions functions;
+
+  CollectionReference<Json> get _users => db.collection('users');
+  DocumentReference<Json> _user(String uid) => _users.doc(uid);
+
+  // ---------- Auth ----------
+
+  Stream<User?> authChanges() => auth.authStateChanges();
+
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+    String licenceCode = '2',
+  }) async {
+    final cred = await auth.createUserWithEmailAndPassword(email: email, password: password);
+    await cred.user!.updateDisplayName(name);
+    await _user(cred.user!.uid).set({
+      'name': name,
+      'phone': phone,
+      'licenceCode': licenceCode,
+      'language': 'en',
+      'role': 'learner',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> signIn(String email, String password) =>
+      auth.signInWithEmailAndPassword(email: email, password: password);
+
+  Future<void> resetPassword(String email) => auth.sendPasswordResetEmail(email: email);
+
+  Future<void> signOut() => auth.signOut();
+
+  // ---------- User ----------
+
+  Stream<AppUser?> watchUser(String uid) =>
+      _user(uid).snapshots().map((d) => d.exists ? AppUser.fromDoc(d) : null);
+
+  Future<void> updateUser(String uid, Json fields) => _user(uid).update(fields);
+
+  // ---------- Content ----------
+
+  Stream<List<Module>> watchModules() => db
+      .collection('modules')
+      .orderBy('order')
+      .snapshots()
+      .map((s) => s.docs.map(Module.fromDoc).toList());
+
+  Stream<List<Lesson>> watchLessons({String? moduleId}) {
+    Query<Json> q = db.collection('lessons').where('published', isEqualTo: true);
+    if (moduleId != null) q = q.where('moduleId', isEqualTo: moduleId);
+    return q.orderBy('order').snapshots().map((s) => s.docs.map(Lesson.fromDoc).toList());
+  }
+
+  Stream<List<RoadSign>> watchSigns() => db
+      .collection('signs')
+      .orderBy('name')
+      .snapshots()
+      .map((s) => s.docs.map(RoadSign.fromDoc).toList());
+
+  Future<List<Question>> loadQuestionPool() async {
+    final s = await db.collection('questions').where('active', isEqualTo: true).get();
+    return s.docs.map(Question.fromDoc).toList();
+  }
+
+  Future<TestFormat> loadTestFormat() async {
+    final d = await db.collection('config').doc('testFormat').get();
+    return TestFormat.fromMap(d.data());
+  }
+
+  /// Storage rules only allow premium users (or free lessons) to read videos.
+  Future<String> videoUrl(String path) => storage.ref(path).getDownloadURL();
+
+  // ---------- Progress ----------
+
+  Stream<Map<String, ModuleProgress>> watchProgress(String uid) => _user(uid)
+      .collection('progress')
+      .snapshots()
+      .map((s) => {for (final d in s.docs) d.id: ModuleProgress.fromDoc(d)});
+
+  Future<void> markLessonDone(String uid, Lesson lesson) =>
+      _user(uid).collection('progress').doc(lesson.moduleId).set({
+        'lessonsDone': FieldValue.arrayUnion([lesson.id]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+  Future<void> saveAttempt(
+    String uid,
+    TestResult result, {
+    required String kind,
+    String? moduleId,
+  }) async {
+    await _user(uid).collection('attempts').add({
+      'kind': kind,
+      'moduleId': moduleId,
+      'passed': result.passed,
+      'correct': result.correct,
+      'total': result.total,
+      'sections': {
+        for (final e in result.sections.entries)
+          e.key.name: {'correct': e.value.correct, 'total': e.value.total},
+      },
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    if (moduleId != null) {
+      final ref = _user(uid).collection('progress').doc(moduleId);
+      await db.runTransaction((tx) async {
+        final snap = await tx.get(ref);
+        final best = (snap.data()?['bestQuiz'] as num?)?.toDouble() ?? 0;
+        if (result.ratio > best) {
+          tx.set(ref, {'bestQuiz': result.ratio}, SetOptions(merge: true));
+        }
+      });
+    }
+  }
+
+  /// Best ratio per learner's section, from mock tests and topic quizzes.
+  Stream<Map<TestSection, double>> watchSectionBest(String uid) => _user(uid)
+          .collection('attempts')
+          .orderBy('createdAt', descending: true)
+          .limit(50)
+          .snapshots()
+          .map((s) {
+        final best = <TestSection, double>{};
+        for (final d in s.docs) {
+          final sections = d.data()['sections'] as Map<String, dynamic>? ?? {};
+          sections.forEach((k, v) {
+            final sec = TestSection.values.asNameMap()[k];
+            final t = (v['total'] as num).toInt();
+            if (sec == null || t == 0) return;
+            final r = (v['correct'] as num) / t;
+            if (r > (best[sec] ?? 0)) best[sec] = r.toDouble();
+          });
+        }
+        return best;
+      });
+
+  /// Free users get a limited number of mock tests per month.
+  Future<int> mockTestsThisMonth(String uid) async {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month);
+    final s = await _user(uid)
+        .collection('attempts')
+        .where('kind', isEqualTo: 'mock')
+        .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .count()
+        .get();
+    return s.count ?? 0;
+  }
+
+  // ---------- Schools & bookings ----------
+
+  Stream<List<School>> watchApprovedSchools() => db
+      .collection('schools')
+      .where('status', isEqualTo: 'approved')
+      .snapshots()
+      .map((s) => s.docs.map(School.fromDoc).toList());
+
+  Stream<School?> watchSchool(String id) => db
+      .collection('schools')
+      .doc(id)
+      .snapshots()
+      .map((d) => d.exists ? School.fromDoc(d) : null);
+
+  Future<void> requestBooking({
+    required School school,
+    required AppUser learner,
+    required String code,
+    DateTime? preferredDate,
+    String note = '',
+  }) =>
+      db.collection('bookings').add({
+        'schoolId': school.id,
+        'schoolName': school.name,
+        'schoolOwnerUid': school.ownerUid,
+        'learnerUid': learner.uid,
+        'learnerName': learner.name,
+        'learnerPhone': learner.phone,
+        'code': code,
+        'preferredDate': preferredDate == null ? null : Timestamp.fromDate(preferredDate),
+        'note': note,
+        'status': 'requested',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+  Stream<List<Booking>> watchMyBookings(String uid) => db
+      .collection('bookings')
+      .where('learnerUid', isEqualTo: uid)
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.map(Booking.fromDoc).toList());
+
+  /// Filtered by owner uid so Firestore rules can authorise the query.
+  Stream<List<Booking>> watchSchoolBookings(String ownerUid) => db
+      .collection('bookings')
+      .where('schoolOwnerUid', isEqualTo: ownerUid)
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.map(Booking.fromDoc).toList());
+
+  Future<void> setBookingStatus(String bookingId, BookingStatus status) =>
+      db.collection('bookings').doc(bookingId).update({
+        'status': status.name,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  /// A driving school applies to be listed. Admin vets it before it shows.
+  Future<void> applySchool({
+    required String ownerUid,
+    required String name,
+    required String area,
+    required String province,
+    required String phone,
+    required List<String> codes,
+    int? priceFrom,
+    String about = '',
+  }) =>
+      db.collection('schools').add({
+        'ownerUid': ownerUid,
+        'name': name,
+        'area': area,
+        'province': province,
+        'phone': phone,
+        'codes': codes,
+        'priceFrom': priceFrom,
+        'about': about,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+  Stream<School?> watchOwnedSchool(String uid) => db
+      .collection('schools')
+      .where('ownerUid', isEqualTo: uid)
+      .limit(1)
+      .snapshots()
+      .map((s) => s.docs.isEmpty ? null : School.fromDoc(s.docs.first));
+
+  // ---------- Admin (Creator Studio) ----------
+
+  Stream<List<School>> watchSchoolsByStatus(SchoolStatus status) => db
+      .collection('schools')
+      .where('status', isEqualTo: status.name)
+      .snapshots()
+      .map((s) => s.docs.map(School.fromDoc).toList());
+
+  /// Vetting goes through a Cloud Function so it is logged and the owner's role is set.
+  Future<void> vetSchool(String schoolId, {required bool approve, String reason = ''}) =>
+      functions.httpsCallable('vetSchool').call({
+        'schoolId': schoolId,
+        'approve': approve,
+        'reason': reason,
+      });
+
+  Future<Map<String, int>> adminStats() async {
+    final now = Timestamp.now();
+    final monthStart = Timestamp.fromDate(DateTime(DateTime.now().year, DateTime.now().month));
+    final results = await Future.wait([
+      _users.count().get(),
+      _users.where('premiumUntil', isGreaterThan: now).count().get(),
+      db.collection('schools').where('status', isEqualTo: 'pending').count().get(),
+      db.collection('bookings').where('createdAt', isGreaterThanOrEqualTo: monthStart).count().get(),
+    ]);
+    return {
+      'learners': results[0].count ?? 0,
+      'subscribers': results[1].count ?? 0,
+      'pendingSchools': results[2].count ?? 0,
+      'bookingsThisMonth': results[3].count ?? 0,
+    };
+  }
+
+  /// Uploads a lesson video to Storage, then creates the lesson document.
+  /// Listen to the returned task for progress.
+  UploadTask uploadVideo(File file, String lessonId) => storage
+      .ref('videos/$lessonId.mp4')
+      .putFile(file, SettableMetadata(contentType: 'video/mp4'));
+
+  String newLessonId() => db.collection('lessons').doc().id;
+
+  Future<void> saveLesson(String id, Lesson lesson) => db.collection('lessons').doc(id).set({
+        ...lesson.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> saveQuestion(Question q, {String? id}) {
+    final ref = id == null ? db.collection('questions').doc() : db.collection('questions').doc(id);
+    return ref.set(q.toMap());
+  }
+
+  Future<void> deactivateQuestion(String id) =>
+      db.collection('questions').doc(id).update({'active': false});
+}

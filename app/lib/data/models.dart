@@ -1,0 +1,376 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+typedef Json = Map<String, dynamic>;
+
+DateTime? _date(Object? v) => v is Timestamp ? v.toDate() : null;
+List<String> _strings(Object? v) => (v as List?)?.cast<String>() ?? const [];
+
+enum UserRole { learner, admin, school }
+
+enum Track { learners, drivers }
+
+/// The three sections of the computerised learner's licence test.
+enum TestSection { signs, rules, controls }
+
+extension TestSectionLabel on TestSection {
+  String get label => switch (this) {
+        TestSection.signs => 'Road signs & markings',
+        TestSection.rules => 'Rules of the road',
+        TestSection.controls => 'Vehicle controls',
+      };
+}
+
+class AppUser {
+  const AppUser({
+    required this.uid,
+    required this.name,
+    this.phone,
+    this.licenceCode = '2',
+    this.goalDate,
+    this.role = UserRole.learner,
+    this.premiumUntil,
+    this.language = 'en',
+    this.schoolId,
+  });
+
+  final String uid;
+  final String name;
+  final String? phone;
+
+  /// Learner's code: '1' motorcycle, '2' light vehicle, '3' heavy vehicle.
+  final String licenceCode;
+  final DateTime? goalDate;
+  final UserRole role;
+
+  /// Set by the RevenueCat webhook (Cloud Function). Clients cannot write it.
+  final DateTime? premiumUntil;
+  final String language;
+
+  /// For role == school: the school this account manages.
+  final String? schoolId;
+
+  bool get isPremium => premiumUntil != null && premiumUntil!.isAfter(DateTime.now());
+  bool get isAdmin => role == UserRole.admin;
+
+  factory AppUser.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return AppUser(
+      uid: d.id,
+      name: m['name'] as String? ?? '',
+      phone: m['phone'] as String?,
+      licenceCode: m['licenceCode'] as String? ?? '2',
+      goalDate: _date(m['goalDate']),
+      role: UserRole.values.asNameMap()[m['role']] ?? UserRole.learner,
+      premiumUntil: _date(m['premiumUntil']),
+      language: m['language'] as String? ?? 'en',
+      schoolId: m['schoolId'] as String?,
+    );
+  }
+
+  /// Only the fields a learner may edit (see firestore.rules).
+  Json toEditableMap() => {
+        'name': name,
+        'phone': phone,
+        'licenceCode': licenceCode,
+        'goalDate': goalDate == null ? null : Timestamp.fromDate(goalDate!),
+        'language': language,
+      };
+}
+
+class Module {
+  const Module({
+    required this.id,
+    required this.order,
+    required this.title,
+    required this.subtitle,
+    required this.track,
+    this.section,
+  });
+
+  final String id;
+  final int order;
+  final String title;
+  final String subtitle;
+  final Track track;
+
+  /// Which learner's test section this module's quiz feeds (null for driver's modules).
+  final TestSection? section;
+
+  factory Module.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return Module(
+      id: d.id,
+      order: (m['order'] as num).toInt(),
+      title: m['title'] as String,
+      subtitle: m['subtitle'] as String? ?? '',
+      track: Track.values.asNameMap()[m['track']] ?? Track.learners,
+      section: TestSection.values.asNameMap()[m['section']],
+    );
+  }
+}
+
+enum LessonKind { full, clip }
+
+class Lesson {
+  const Lesson({
+    required this.id,
+    required this.moduleId,
+    required this.title,
+    required this.durationSec,
+    required this.videoPath,
+    this.thumbUrl,
+    this.free = false,
+    this.kind = LessonKind.full,
+    this.order = 0,
+    this.published = true,
+    this.notes = '',
+  });
+
+  final String id;
+  final String moduleId;
+  final String title;
+  final int durationSec;
+
+  /// Firebase Storage path, e.g. `videos/{lessonId}.mp4`.
+  final String videoPath;
+  final String? thumbUrl;
+  final bool free;
+  final LessonKind kind;
+  final int order;
+  final bool published;
+  final String notes;
+
+  String get duration =>
+      '${durationSec ~/ 60}:${(durationSec % 60).toString().padLeft(2, '0')}';
+
+  factory Lesson.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return Lesson(
+      id: d.id,
+      moduleId: m['moduleId'] as String,
+      title: m['title'] as String,
+      durationSec: (m['durationSec'] as num?)?.toInt() ?? 0,
+      videoPath: m['videoPath'] as String? ?? '',
+      thumbUrl: m['thumbUrl'] as String?,
+      free: m['free'] as bool? ?? false,
+      kind: LessonKind.values.asNameMap()[m['kind']] ?? LessonKind.full,
+      order: (m['order'] as num?)?.toInt() ?? 0,
+      published: m['published'] as bool? ?? true,
+      notes: m['notes'] as String? ?? '',
+    );
+  }
+
+  Json toMap() => {
+        'moduleId': moduleId,
+        'title': title,
+        'durationSec': durationSec,
+        'videoPath': videoPath,
+        'thumbUrl': thumbUrl,
+        'free': free,
+        'kind': kind.name,
+        'order': order,
+        'published': published,
+        'notes': notes,
+      };
+}
+
+class RoadSign {
+  const RoadSign({
+    required this.id,
+    required this.category,
+    required this.name,
+    required this.meaning,
+    this.imageUrl,
+  });
+
+  final String id;
+
+  /// regulatory | warning | guidance | information | temporary | markings | signals
+  final String category;
+  final String name;
+  final String meaning;
+  final String? imageUrl;
+
+  factory RoadSign.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return RoadSign(
+      id: d.id,
+      category: m['category'] as String,
+      name: m['name'] as String,
+      meaning: m['meaning'] as String? ?? '',
+      imageUrl: m['imageUrl'] as String?,
+    );
+  }
+}
+
+class Question {
+  const Question({
+    required this.id,
+    required this.section,
+    required this.moduleId,
+    required this.codes,
+    required this.text,
+    required this.options,
+    required this.answerIndex,
+    this.explanation = '',
+    this.imageUrl,
+  });
+
+  final String id;
+  final TestSection section;
+  final String moduleId;
+
+  /// Learner's codes this question applies to ('1', '2', '3').
+  final List<String> codes;
+  final String text;
+  final List<String> options;
+  final int answerIndex;
+  final String explanation;
+  final String? imageUrl;
+
+  factory Question.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return Question(
+      id: d.id,
+      section: TestSection.values.byName(m['section'] as String),
+      moduleId: m['moduleId'] as String,
+      codes: _strings(m['codes']),
+      text: m['text'] as String,
+      options: _strings(m['options']),
+      answerIndex: (m['answerIndex'] as num).toInt(),
+      explanation: m['explanation'] as String? ?? '',
+      imageUrl: m['imageUrl'] as String?,
+    );
+  }
+
+  Json toMap() => {
+        'section': section.name,
+        'moduleId': moduleId,
+        'codes': codes,
+        'text': text,
+        'options': options,
+        'answerIndex': answerIndex,
+        'explanation': explanation,
+        'imageUrl': imageUrl,
+        'active': true,
+      };
+}
+
+class ModuleProgress {
+  const ModuleProgress({required this.moduleId, this.lessonsDone = const {}, this.bestQuiz});
+
+  final String moduleId;
+  final Set<String> lessonsDone;
+
+  /// Best quiz score, 0..1.
+  final double? bestQuiz;
+
+  factory ModuleProgress.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return ModuleProgress(
+      moduleId: d.id,
+      lessonsDone: _strings(m['lessonsDone']).toSet(),
+      bestQuiz: (m['bestQuiz'] as num?)?.toDouble(),
+    );
+  }
+}
+
+enum SchoolStatus { pending, approved, rejected, suspended }
+
+class School {
+  const School({
+    required this.id,
+    required this.name,
+    required this.area,
+    required this.province,
+    required this.status,
+    this.lat,
+    this.lng,
+    this.codes = const [],
+    this.priceFrom,
+    this.phone,
+    this.about = '',
+    this.vettedAt,
+    this.ownerUid,
+  });
+
+  final String id;
+  final String name;
+  final String area;
+  final String province;
+  final SchoolStatus status;
+  final double? lat;
+  final double? lng;
+  final List<String> codes;
+  final int? priceFrom;
+  final String? phone;
+  final String about;
+  final DateTime? vettedAt;
+  final String? ownerUid;
+
+  factory School.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return School(
+      id: d.id,
+      name: m['name'] as String,
+      area: m['area'] as String? ?? '',
+      province: m['province'] as String? ?? '',
+      status: SchoolStatus.values.asNameMap()[m['status']] ?? SchoolStatus.pending,
+      lat: (m['lat'] as num?)?.toDouble(),
+      lng: (m['lng'] as num?)?.toDouble(),
+      codes: _strings(m['codes']),
+      priceFrom: (m['priceFrom'] as num?)?.toInt(),
+      phone: m['phone'] as String?,
+      about: m['about'] as String? ?? '',
+      vettedAt: _date(m['vettedAt']),
+      ownerUid: m['ownerUid'] as String?,
+    );
+  }
+}
+
+enum BookingStatus { requested, accepted, declined, completed, cancelled }
+
+class Booking {
+  const Booking({
+    required this.id,
+    required this.schoolId,
+    required this.schoolName,
+    required this.learnerUid,
+    required this.learnerName,
+    required this.code,
+    required this.status,
+    this.learnerPhone,
+    this.preferredDate,
+    this.note = '',
+    this.createdAt,
+  });
+
+  final String id;
+  final String schoolId;
+  final String schoolName;
+  final String learnerUid;
+  final String learnerName;
+  final String? learnerPhone;
+  final String code;
+  final BookingStatus status;
+  final DateTime? preferredDate;
+  final String note;
+  final DateTime? createdAt;
+
+  factory Booking.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return Booking(
+      id: d.id,
+      schoolId: m['schoolId'] as String,
+      schoolName: m['schoolName'] as String? ?? '',
+      learnerUid: m['learnerUid'] as String,
+      learnerName: m['learnerName'] as String? ?? '',
+      learnerPhone: m['learnerPhone'] as String?,
+      code: m['code'] as String? ?? '',
+      status: BookingStatus.values.asNameMap()[m['status']] ?? BookingStatus.requested,
+      preferredDate: _date(m['preferredDate']),
+      note: m['note'] as String? ?? '',
+      createdAt: _date(m['createdAt']),
+    );
+  }
+}

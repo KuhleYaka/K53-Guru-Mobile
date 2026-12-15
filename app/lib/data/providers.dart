@@ -1,0 +1,75 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../features/tests/test_engine.dart';
+import 'models.dart';
+import 'repository.dart';
+
+final repoProvider = Provider<K53Repository>((_) => K53Repository());
+
+final authProvider = StreamProvider<User?>((ref) => ref.watch(repoProvider).authChanges());
+
+final currentUserProvider = StreamProvider<AppUser?>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value(null);
+  return ref.watch(repoProvider).watchUser(uid);
+});
+
+final isPremiumProvider = Provider<bool>(
+  (ref) => ref.watch(currentUserProvider).valueOrNull?.isPremium ?? false,
+);
+
+final modulesProvider = StreamProvider<List<Module>>((ref) => ref.watch(repoProvider).watchModules());
+
+final moduleProvider = Provider.family<Module?, String>((ref, id) {
+  final list = ref.watch(modulesProvider).valueOrNull ?? const [];
+  for (final m in list) {
+    if (m.id == id) return m;
+  }
+  return null;
+});
+
+final lessonsProvider = StreamProvider.family<List<Lesson>, String?>(
+  (ref, moduleId) => ref.watch(repoProvider).watchLessons(moduleId: moduleId),
+);
+
+final signsProvider = StreamProvider<List<RoadSign>>((ref) => ref.watch(repoProvider).watchSigns());
+
+/// The whole question bank, loaded once per session and kept in memory.
+final questionPoolProvider = FutureProvider<List<Question>>((ref) {
+  ref.keepAlive();
+  return ref.watch(repoProvider).loadQuestionPool();
+});
+
+final testFormatProvider = FutureProvider<TestFormat>((ref) {
+  ref.keepAlive();
+  return ref.watch(repoProvider).loadTestFormat();
+});
+
+final progressProvider = StreamProvider<Map<String, ModuleProgress>>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value(const {});
+  return ref.watch(repoProvider).watchProgress(uid);
+});
+
+final sectionBestProvider = StreamProvider<Map<TestSection, double>>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value(const {});
+  return ref.watch(repoProvider).watchSectionBest(uid);
+});
+
+final schoolsProvider =
+    StreamProvider<List<School>>((ref) => ref.watch(repoProvider).watchApprovedSchools());
+
+final schoolProvider = StreamProvider.family<School?, String>(
+  (ref, id) => ref.watch(repoProvider).watchSchool(id),
+);
+
+final myBookingsProvider = StreamProvider<List<Booking>>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(repoProvider).watchMyBookings(uid);
+});
+
+/// Free plan limit, from the business plan. Subscribers are unlimited.
+const freeMockTestsPerMonth = 3;

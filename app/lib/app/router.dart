@@ -1,0 +1,171 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../data/models.dart';
+import '../data/providers.dart';
+import '../features/admin/admin_screens.dart';
+import '../features/home/home_screen.dart';
+import '../features/learn/learn_screens.dart';
+import '../features/onboarding/onboarding_screens.dart';
+import '../features/profile/profile_screens.dart';
+import '../features/school_mode/school_mode_screen.dart';
+import '../features/schools/schools_screens.dart';
+import '../features/signs/signs_screen.dart';
+import '../features/subscribe/subscribe_screen.dart';
+import '../features/tests/drivers_test_screen.dart';
+import '../features/tests/test_screens.dart';
+import 'theme.dart';
+
+const _publicPaths = {'/splash', '/welcome', '/auth'};
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final auth = ValueNotifier<AsyncValue<User?>>(const AsyncLoading());
+  ref.listen(authProvider, (_, next) => auth.value = next, fireImmediately: true);
+  ref.onDispose(auth.dispose);
+
+  return GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: auth,
+    redirect: (context, state) {
+      final path = state.matchedLocation;
+      final a = auth.value;
+      if (a.isLoading) return path == '/splash' ? null : '/splash';
+      final signedIn = a.valueOrNull != null;
+      if (!signedIn) return _publicPaths.contains(path) && path != '/splash' ? null : '/welcome';
+      if (_publicPaths.contains(path)) return '/home';
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/splash', builder: (_, __) => const SplashScreen()),
+      GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
+      GoRoute(
+        path: '/auth',
+        builder: (_, s) => AuthScreen(signUp: s.uri.queryParameters['mode'] != 'login'),
+      ),
+      GoRoute(path: '/goal', builder: (_, __) => const GoalScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, __, shell) => MainShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/videos', builder: (_, __) => const LibraryScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/tests', builder: (_, __) => const TestHubScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/schools', builder: (_, __) => const SchoolsScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/me', builder: (_, __) => const ProfileScreen()),
+          ]),
+        ],
+      ),
+      GoRoute(path: '/syllabus', builder: (_, __) => const SyllabusScreen()),
+      GoRoute(path: '/module/:id', builder: (_, s) => ModuleScreen(moduleId: s.pathParameters['id']!)),
+      GoRoute(path: '/lesson/:id', builder: (_, s) => LessonScreen(lessonId: s.pathParameters['id']!)),
+      GoRoute(path: '/signs', builder: (_, s) => SignsScreen(category: s.uri.queryParameters['category'])),
+      GoRoute(
+        path: '/quiz',
+        builder: (_, s) => QuizScreen(
+          mock: s.uri.queryParameters['mode'] == 'mock',
+          moduleId: s.uri.queryParameters['module'],
+          section: TestSection.values.asNameMap()[s.uri.queryParameters['section']],
+        ),
+      ),
+      GoRoute(
+        path: '/results',
+        builder: (_, s) => ResultsScreen(args: s.extra as ResultsArgs),
+      ),
+      GoRoute(path: '/drivers', builder: (_, __) => const DriversTestScreen()),
+      GoRoute(path: '/drivers/checklist/:id', builder: (_, s) => ChecklistScreen(id: s.pathParameters['id']!)),
+      GoRoute(path: '/subscribe', builder: (_, __) => const SubscribeScreen()),
+      GoRoute(path: '/school/:id', builder: (_, s) => SchoolProfileScreen(schoolId: s.pathParameters['id']!)),
+      GoRoute(path: '/school/:id/book', builder: (_, s) => BookingScreen(schoolId: s.pathParameters['id']!)),
+      GoRoute(path: '/access', builder: (_, __) => const AccessScreen()),
+      GoRoute(path: '/admin', builder: (_, __) => const AdminHomeScreen()),
+      GoRoute(path: '/admin/upload', builder: (_, __) => const AdminUploadScreen()),
+      GoRoute(path: '/admin/questions', builder: (_, __) => const AdminQuestionsScreen()),
+      GoRoute(path: '/admin/vetting', builder: (_, __) => const AdminVettingScreen()),
+      GoRoute(path: '/school-mode', builder: (_, __) => const SchoolModeScreen()),
+    ],
+  );
+});
+
+/// Five tabs in a floating black bar with a yellow active pill.
+class MainShell extends StatelessWidget {
+  const MainShell({super.key, required this.shell});
+  final StatefulNavigationShell shell;
+
+  static const _tabs = [
+    (Icons.home_outlined, 'Home'),
+    (Icons.play_circle_outline, 'Videos'),
+    (Icons.warning_amber_rounded, 'Tests'),
+    (Icons.place_outlined, 'Schools'),
+    (Icons.person_outline, 'Me'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBody: true,
+      body: shell,
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        child: Container(
+          height: 68,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: K53Colors.ink,
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: const [BoxShadow(color: K53Colors.yellow, offset: Offset(0, 6))],
+          ),
+          child: Row(
+            children: [
+              for (var i = 0; i < _tabs.length; i++)
+                Expanded(
+                  child: Semantics(
+                    selected: shell.currentIndex == i,
+                    button: true,
+                    label: '${_tabs[i].$2} tab',
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+                      child: Container(
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: shell.currentIndex == i ? K53Colors.yellow : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(_tabs[i].$1,
+                                color: shell.currentIndex == i ? K53Colors.ink : K53Colors.white),
+                            Text(
+                              _tabs[i].$2,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight:
+                                    shell.currentIndex == i ? FontWeight.w800 : FontWeight.w600,
+                                color: shell.currentIndex == i ? K53Colors.ink : K53Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
