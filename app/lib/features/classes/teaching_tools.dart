@@ -122,15 +122,14 @@ class _WhiteboardState extends State<Whiteboard> {
                         ),
                       ),
                     ),
-                  IconButton(
-                    tooltip: _thick ? 'Thin pen' : 'Thick pen',
-                    icon: Icon(_thick ? Icons.brush : Icons.edit, size: 20),
+                  TextButton(
                     onPressed: () => setState(() => _thick = !_thick),
+                    child: Text(_thick ? 'THICK' : 'THIN',
+                        style: const TextStyle(fontWeight: FontWeight.w900, color: K53Colors.ink)),
                   ),
-                  IconButton(
-                    tooltip: 'Clear the board',
-                    icon: const Icon(Icons.delete_sweep, size: 20),
+                  TextButton(
                     onPressed: widget.onClear,
+                    child: const Text('CLEAR', style: TextStyle(fontWeight: FontWeight.w900, color: K53Colors.redDark)),
                   ),
                 ]),
               ),

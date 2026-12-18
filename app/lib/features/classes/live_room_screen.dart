@@ -634,9 +634,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
               if (_isHost) ...[
                 _Control(
                     icon: Icons.present_to_all, label: _screen ? 'Stop share' : 'Share', on: _screen, onTap: _toggleScreen),
-                _Control(icon: Icons.draw, label: 'Board', on: _board, onTap: _toggleBoard),
+                _Control(emoji: '✏️', label: 'Board', on: _board, onTap: _toggleBoard),
                 _Control(icon: Icons.quiz, label: 'Quiz', on: _poll != null, onTap: _startQuiz),
-                _Control(icon: Icons.tune, label: 'Controls', on: false, onTap: _hostTools),
+                _Control(emoji: '⚙️', label: 'Controls', on: false, onTap: _hostTools),
               ] else
                 _Control(icon: Icons.back_hand, label: 'Hand', on: _hand, onTap: _toggleHand),
               _Control(icon: Icons.chat, label: 'Chat', on: false, onTap: _openChat),
@@ -669,8 +669,9 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
 }
 
 class _Control extends StatelessWidget {
-  const _Control({required this.icon, required this.label, required this.on, required this.onTap, this.danger = false});
-  final IconData icon;
+  const _Control({this.icon, this.emoji, required this.label, required this.on, required this.onTap, this.danger = false});
+  final IconData? icon;
+  final String? emoji;
   final String label;
   final bool on;
   final bool danger;
@@ -694,7 +695,10 @@ class _Control extends StatelessWidget {
               border: Border.all(color: K53Colors.ink, width: 2),
             ),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, color: on ? K53Colors.ink : K53Colors.white, size: 22),
+              if (emoji != null)
+                Text(emoji!, style: const TextStyle(fontSize: 19))
+              else
+                Icon(icon, color: on ? K53Colors.ink : K53Colors.white, size: 22),
               Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
