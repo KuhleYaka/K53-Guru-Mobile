@@ -17,6 +17,7 @@ class ProfileScreen extends ConsumerWidget {
     final progress = ref.watch(progressProvider).valueOrNull ?? const {};
     final modules = ref.watch(modulesProvider).valueOrNull ?? const <Module>[];
     final bookings = ref.watch(myBookingsProvider).valueOrNull ?? const <Booking>[];
+    final plans = ref.watch(myPlansProvider).valueOrNull ?? const <LaybyPlan>[];
     final passed = modules.where((m) => (progress[m.id]?.bestQuiz ?? 0) >= 0.8).length;
     final watched = progress.values.fold<int>(0, (a, p) => a + p.lessonsDone.length);
 
@@ -78,6 +79,34 @@ class ProfileScreen extends ConsumerWidget {
                     child: Row(children: [
                       Expanded(child: Text(b.schoolName, style: const TextStyle(fontWeight: FontWeight.w800))),
                       Tag(b.status.name.toUpperCase()),
+                    ]),
+                  ),
+                ),
+            ],
+            if (plans.isNotEmpty) ...[
+              const SectionTitle('Payment plans'),
+              for (final p in plans)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: K53Card(
+                    semanticLabel: '${p.packageName} at ${p.schoolName}: R${p.paidZar} of R${p.totalZar} paid',
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: Text(p.packageName, style: const TextStyle(fontWeight: FontWeight.w900))),
+                        Tag(p.status == PlanStatus.paid ? 'PAID UP' : 'LAY-BUY',
+                            color: p.status == PlanStatus.paid ? K53Colors.greenDark : K53Colors.ink,
+                            textColor: p.status == PlanStatus.paid ? K53Colors.white : K53Colors.yellow),
+                      ]),
+                      Text(p.schoolName, style: const TextStyle(color: K53Colors.muted)),
+                      const SizedBox(height: 6),
+                      K53Progress(p.progress, label: 'Paid'),
+                      const SizedBox(height: 4),
+                      Text(
+                        p.status == PlanStatus.paid
+                            ? 'R${p.totalZar} paid. Your lessons are ready to book.'
+                            : 'R${p.paidZar} of R${p.totalZar} paid · R${p.instalmentZar}/month · R${p.remainingZar} to go',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ]),
                   ),
                 ),

@@ -282,7 +282,7 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
                   Center(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 14),
-                      child: Image.network(q.imageUrl!, height: 150, semanticLabel: 'Sign for this question'),
+                      child: K53Image(q.imageUrl!, height: 160, label: 'Picture for this question'),
                     ),
                   ),
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

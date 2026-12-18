@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import 'theme.dart';
@@ -346,3 +347,32 @@ void showSnack(BuildContext context, String message) {
 
 /// Wraps a provider read for widgets that only need the ref.
 typedef RefBuilder = Widget Function(BuildContext context, WidgetRef ref);
+
+/// Shows a sign, diagram or photo from any of the places we keep them:
+/// `asset:signs/stop.svg` (bundled), `data:` (just picked, preview builds) or a web URL.
+class K53Image extends StatelessWidget {
+  const K53Image(this.src, {super.key, this.height = 120, this.label});
+  final String src;
+  final double height;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    if (src.startsWith('asset:')) {
+      final path = 'assets/${src.substring(6)}';
+      return path.endsWith('.svg')
+          ? SvgPicture.asset(path, height: height, semanticsLabel: label)
+          : Image.asset(path, height: height, semanticLabel: label);
+    }
+    if (src.startsWith('data:')) {
+      final bytes = UriData.parse(src).contentAsBytes();
+      return Image.memory(bytes, height: height, semanticLabel: label);
+    }
+    return Image.network(
+      src,
+      height: height,
+      semanticLabel: label,
+      errorBuilder: (_, __, ___) => Icon(Icons.broken_image, size: height * 0.5),
+    );
+  }
+}

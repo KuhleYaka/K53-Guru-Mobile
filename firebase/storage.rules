@@ -31,6 +31,19 @@ service firebase.storage {
       allow read: if signedIn();
       allow write: if isAdmin() && request.resource.contentType.matches('image/.*');
     }
+    match /questions/{file} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && request.resource.contentType.matches('image/.*');
+    }
+    // Driving school application documents: the applicant uploads, admins review.
+    match /schools/{schoolId}/docs/{file} {
+      allow read: if isAdmin() || (signedIn() &&
+        firestore.get(/databases/(default)/documents/schools/$(schoolId)).data.ownerUid == request.auth.uid);
+      allow write: if signedIn()
+        && firestore.get(/databases/(default)/documents/schools/$(schoolId)).data.ownerUid == request.auth.uid
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf');
+    }
     match /signs/{file} {
       allow read: if signedIn();
       allow write: if isAdmin() && request.resource.contentType.matches('image/.*');

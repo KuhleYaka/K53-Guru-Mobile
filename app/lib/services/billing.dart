@@ -10,6 +10,9 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 class Billing {
   static const entitlement = 'premium';
 
+  /// R50 once-off unlock (a non-consumable product in the "unlock" offering).
+  static const accessEntitlement = 'full_access';
+
   static const _androidKey = String.fromEnvironment('RC_ANDROID_KEY');
   static const _iosKey = String.fromEnvironment('RC_IOS_KEY');
 
@@ -42,11 +45,20 @@ class Billing {
     return offerings.current?.monthly ?? offerings.current?.availablePackages.firstOrNull;
   }
 
-  /// Returns true if the entitlement is active after purchase.
+  /// The R50 once-off unlock package.
+  static Future<Package?> unlock() async {
+    if (!_configured) return null;
+    final offerings = await Purchases.getOfferings();
+    final o = offerings.all['unlock'];
+    return o?.lifetime ?? o?.availablePackages.firstOrNull;
+  }
+
+  /// Returns true if the purchase unlocked something.
   static Future<bool> buy(Package package) async {
     try {
       final info = await Purchases.purchasePackage(package);
-      return info.entitlements.active.containsKey(entitlement);
+      return info.entitlements.active.containsKey(entitlement) ||
+          info.entitlements.active.containsKey(accessEntitlement);
     } on PlatformException catch (e) {
       if (PurchasesErrorHelper.getErrorCode(e) == PurchasesErrorCode.purchaseCancelledError) {
         return false;
@@ -58,6 +70,7 @@ class Billing {
   static Future<bool> restore() async {
     if (!_configured) return false;
     final info = await Purchases.restorePurchases();
-    return info.entitlements.active.containsKey(entitlement);
+    return info.entitlements.active.containsKey(entitlement) ||
+        info.entitlements.active.containsKey(accessEntitlement);
   }
 }

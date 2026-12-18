@@ -181,3 +181,124 @@ class _Active extends StatelessWidget {
         ),
       );
 }
+
+/// R50 once-off unlock, shown after sign-up until paid.
+class UnlockScreen extends ConsumerStatefulWidget {
+  const UnlockScreen({super.key});
+
+  @override
+  ConsumerState<UnlockScreen> createState() => _UnlockScreenState();
+}
+
+class _UnlockScreenState extends ConsumerState<UnlockScreen> {
+  Package? _package;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Billing.unlock().then((p) {
+      if (mounted) {
+        setState(() {
+          _package = p;
+          _loading = false;
+        });
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _loading = false);
+    });
+  }
+
+  Future<void> _buy() async {
+    final user = ref.read(currentUserProvider).valueOrNull;
+    setState(() => _busy = true);
+    try {
+      if (_package == null && demoMode) {
+        await ref.read(repoProvider).updateUser(user?.uid ?? '', {'fullAccess': true});
+      } else if (_package != null) {
+        // The webhook sets fullAccess; the router opens the app when it lands.
+        final ok = await Billing.buy(_package!);
+        if (ok && mounted) showSnack(context, 'Thank you! Unlocking K53 Guru…');
+      }
+    } on PlatformException catch (e) {
+      if (mounted) showSnack(context, 'Payment did not go through: ${e.message}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: K53Colors.yellow,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 32),
+          children: [
+            const Center(child: GuruPortrait(size: 150)),
+            const SizedBox(height: 14),
+            Text('UNLOCK K53 GURU', style: K53Style.display(46), textAlign: TextAlign.center),
+            const Text('One payment. Yours to keep.',
+                textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: K53Style.card(),
+              child: Column(children: [
+                Text(_package?.storeProduct.priceString ?? 'R50', style: K53Style.display(64)),
+                const Text('ONCE-OFF', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2)),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            for (final f in const [
+              'All 14 K53 modules and the sign library',
+              'Practice quizzes and 64-question mock tests',
+              "Driver's test checklists",
+              'Live classes with the Guru',
+              'Vetted driving schools and lay-buy lesson packages',
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  const Icon(Icons.check_circle, color: K53Colors.ink),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(f, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                ]),
+              ),
+            const SizedBox(height: 8),
+            const Text('Want every video and no ads? Add Premium for R60/month any time.',
+                style: TextStyle(fontSize: 13)),
+            const SizedBox(height: 20),
+            if (_loading)
+              const Center(child: CircularProgressIndicator(color: K53Colors.ink))
+            else if (_package == null && !demoMode)
+              const Text('The unlock is not set up on this build yet.', textAlign: TextAlign.center)
+            else
+              K53Button(
+                label: demoMode && _package == null ? 'Unlock for R50 (preview)' : 'Unlock for ${_package!.storeProduct.priceString}',
+                busy: _busy,
+                onPressed: _buy,
+              ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: () async {
+                  final ok = await Billing.restore();
+                  if (context.mounted) showSnack(context, ok ? 'Purchase restored.' : 'No purchase found on this account.');
+                },
+                child: const Text('Restore purchase', style: TextStyle(fontWeight: FontWeight.w800, color: K53Colors.ink)),
+              ),
+            ),
+            Center(
+              child: TextButton(
+                onPressed: () => ref.read(repoProvider).signOut(),
+                child: const Text('Log out', style: TextStyle(color: K53Colors.ink)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

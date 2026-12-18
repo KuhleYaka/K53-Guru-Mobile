@@ -78,6 +78,19 @@ export const revenueCatWebhook = onRequest(
       raw: event,
     });
 
+    // R50 once-off unlock (non-consumable): set fullAccess, never expires.
+    const unlockProduct = process.env.K53_UNLOCK_PRODUCT ?? 'k53_full_access';
+    if (event.product_id === unlockProduct) {
+      if (type === 'NON_RENEWING_PURCHASE' || type === 'INITIAL_PURCHASE') {
+        await userRef.set({ fullAccess: true }, { merge: true });
+      } else if (type === 'CANCELLATION' && event.cancel_reason === 'CUSTOMER_SUPPORT') {
+        await userRef.set({ fullAccess: false }, { merge: true }); // refunded
+      }
+      logger.info('RevenueCat unlock event', { uid, type });
+      res.status(200).send('ok');
+      return;
+    }
+
     if (ACTIVE_EVENTS.has(type) && expiresMs) {
       await userRef.set({ premiumUntil: Timestamp.fromMillis(expiresMs) }, { merge: true });
     } else if (type === 'EXPIRATION') {
@@ -229,3 +242,4 @@ export const liveClassToken = onCall<{ classId: string }>(
     return { url: process.env.LIVEKIT_URL ?? '', token: await at.toJwt(), isHost };
   },
 );
+export { createLaybyPlan, payfastCheckout, payfastDone, payfastItn } from './payfast';

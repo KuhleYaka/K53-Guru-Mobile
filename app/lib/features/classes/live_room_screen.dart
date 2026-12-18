@@ -204,12 +204,14 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
       ];
       // Stage: screen share first, then the host's camera, then the Guru's picture.
       VideoTrack? stageTrack;
-      for (final p in [if (host != null) host, ...remotes, if (isHost && local != null) local]) {
+      final candidates = <Participant>[if (host != null) host, ...remotes, if (isHost && local != null) local];
+      for (final p in candidates) {
         for (final pub in p.videoTrackPublications) {
           if (pub.source == TrackSource.screenShareVideo && pub.track != null) stageTrack ??= pub.track as VideoTrack;
         }
       }
-      final hostCam = (isHost ? local : host)
+      final Participant? camOwner = isHost ? local : host;
+      final hostCam = camOwner
           ?.videoTrackPublications
           .where((p) => p.source == TrackSource.camera && p.track != null && !p.muted)
           .map((p) => p.track as VideoTrack)

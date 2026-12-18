@@ -169,7 +169,13 @@ class ClassDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 if (c.status == ClassStatus.ended)
                   c.recordingLessonId == null
-                      ? const Text('The recording will appear here soon.')
+                      ? (user?.isAdmin ?? false)
+                          ? K53Button(
+                              label: 'Attach recording',
+                              icon: Icons.video_library,
+                              onPressed: () => _attachRecording(context, ref, c),
+                            )
+                          : const Text('The recording will appear here soon.')
                       : K53Button(
                           label: 'Watch the recording',
                           icon: Icons.play_arrow,
@@ -207,6 +213,33 @@ class ClassDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Creator Studio: link an uploaded lesson video as this class's recording.
+Future<void> _attachRecording(BuildContext context, WidgetRef ref, ClassSession c) async {
+  final lessons = await ref.read(lessonsProvider(null).future);
+  if (!context.mounted) return;
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: K53Colors.paper,
+    showDragHandle: true,
+    builder: (_) => ListView(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+      children: [
+        Text('PICK THE RECORDING', style: K53Style.display(24)),
+        const Text('Upload it first in Creator Studio > Upload a lesson.'),
+        for (final l in lessons)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.play_circle),
+            title: Text(l.title),
+            subtitle: Text(l.duration),
+            onTap: () => Navigator.pop(context, l.id),
+          ),
+      ],
+    ),
+  );
+  if (picked != null) await ref.read(repoProvider).attachRecording(c.id, picked);
 }
 
 /// Class chat with questions for the Guru. Used on the class page and inside the live room.

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/services.dart';
@@ -43,6 +44,7 @@ class DemoRepository extends K53Repository {
   final _bookings = <Booking>[];
   final _classes = <ClassSession>[];
   final _messages = <String, List<ChatMessage>>{};
+  final _plans = <LaybyPlan>[];
   int _ids = 0;
   String _id(String p) => '$p-${++_ids}';
 
@@ -68,10 +70,12 @@ class DemoRepository extends K53Repository {
         options: (q['options'] as List).cast<String>(),
         answerIndex: q['answer'],
         explanation: q['why'] ?? '',
+        imageUrl: q['image'] as String?,
       );
     }
     for (final s in data['signs'] as List) {
-      _signs.add(RoadSign(id: s['id'], category: s['category'], name: s['name'], meaning: s['meaning']));
+      _signs.add(RoadSign(
+          id: s['id'], category: s['category'], name: s['name'], meaning: s['meaning'], imageUrl: 'asset:signs/${s['id']}.svg'));
     }
     _signs.sort((a, b) => a.name.compareTo(b.name));
 
@@ -124,15 +128,29 @@ class DemoRepository extends K53Repository {
     _schools.addAll([
       School(id: 's1', name: 'Sample Driving School', area: 'Soweto', province: 'Gauteng', status: SchoolStatus.approved,
           lat: -26.2485, lng: 27.8540, codes: const ['B', 'C1'], priceFrom: 250, phone: '0000000000',
-          about: 'Example listing to show how vetted schools appear.', vettedAt: now, ownerUid: 'school-owner'),
+          about: 'Example listing to show how vetted schools appear.', vettedAt: now, ownerUid: 'school-owner',
+          address: 'Vilakazi St, Orlando West', packages: const [
+            LessonPackage(id: 'p5', name: '5 lessons', lessons: 5, priceZar: 1250),
+            LessonPackage(id: 'p10', name: '10 lessons + test-day car', lessons: 10, priceZar: 2900),
+            LessonPackage(id: 'p20', name: 'Full course: 20 lessons + test-day car', lessons: 20, priceZar: 5200),
+          ]),
       School(id: 's2', name: 'Example Driving Academy', area: 'Midrand', province: 'Gauteng', status: SchoolStatus.approved,
           lat: -25.9992, lng: 28.1263, codes: const ['A', 'B'], priceFrom: 300,
-          about: 'Example listing. Motorbike and car lessons.', vettedAt: now),
+          about: 'Example listing. Motorbike and car lessons.', vettedAt: now, packages: const [
+            LessonPackage(id: 'p5', name: '5 lessons', lessons: 5, priceZar: 1250),
+            LessonPackage(id: 'p10', name: '10 lessons + test-day car', lessons: 10, priceZar: 2900),
+            LessonPackage(id: 'p20', name: 'Full course: 20 lessons + test-day car', lessons: 20, priceZar: 5200),
+          ]),
       School(id: 's3', name: 'Demo K53 School', area: 'Umlazi', province: 'KwaZulu-Natal', status: SchoolStatus.approved,
           lat: -29.9700, lng: 30.8800, codes: const ['B', 'EB', 'C'], priceFrom: 220,
-          about: 'Example listing.', vettedAt: now),
+          about: 'Example listing.', vettedAt: now, packages: const [
+            LessonPackage(id: 'p5', name: '5 lessons', lessons: 5, priceZar: 1250),
+            LessonPackage(id: 'p10', name: '10 lessons + test-day car', lessons: 10, priceZar: 2900),
+            LessonPackage(id: 'p20', name: 'Full course: 20 lessons + test-day car', lessons: 20, priceZar: 5200),
+          ]),
       School(id: 's4', name: 'Pending Example School', area: 'Mthatha', province: 'Eastern Cape', status: SchoolStatus.pending,
-          codes: const ['B'], phone: '0000000000', about: 'Waiting for vetting (shows in Creator Studio).'),
+          codes: const ['B'], phone: '0000000000', about: 'Waiting for vetting (shows in Creator Studio).',
+          lat: -31.5889, lng: 28.7844, docs: const {'registration': 'demo', 'instructors': 'demo', 'vehicles': 'demo'}),
     ]);
 
     // Sample live classes: one live now, upcoming ones, and a past one with a recording.
@@ -168,13 +186,14 @@ class DemoRepository extends K53Repository {
     yield* _auth.stream;
   }
 
-  void _signInAs(String name, String? phone) {
-    _uid = 'demo-user';
+  /// Sign up = a new learner (sees the R50 unlock); log in = the Guru's admin account.
+  void _signInAs(String name, String? phone, {bool admin = false}) {
+    _uid = admin ? 'demo-guru' : 'demo-user';
     _user = AppUser(
       uid: _uid!,
       name: name,
       phone: phone,
-      role: UserRole.admin, // so the client can also see Creator Studio
+      role: admin ? UserRole.admin : UserRole.learner,
     );
     _auth.add(_uid);
     _changed();
@@ -191,7 +210,7 @@ class DemoRepository extends K53Repository {
       _signInAs(name, phone);
 
   @override
-  Future<void> signIn(String email, String password) async => _signInAs('Demo learner', null);
+  Future<void> signIn(String email, String password) async => _signInAs('The K53 Guru', null, admin: true);
 
   @override
   Future<void> resetPassword(String email) async {}
@@ -224,6 +243,7 @@ class DemoRepository extends K53Repository {
       premiumUntil: fields.containsKey('premiumUntil') ? date(fields['premiumUntil']) : u.premiumUntil,
       language: fields['language'] as String? ?? u.language,
       schoolId: u.schoolId,
+      fullAccess: fields['fullAccess'] as bool? ?? u.fullAccess,
     );
     _changed();
   }
@@ -368,7 +388,7 @@ class DemoRepository extends K53Repository {
   }
 
   @override
-  Future<void> applySchool({
+  Future<String> applySchool({
     required String ownerUid,
     required String name,
     required String area,
@@ -377,9 +397,13 @@ class DemoRepository extends K53Repository {
     required List<String> codes,
     int? priceFrom,
     String about = '',
+    String address = '',
+    double? lat,
+    double? lng,
   }) async {
+    final id = _id('s');
     _schools.add(School(
-      id: _id('s'),
+      id: id,
       name: name,
       area: area,
       province: province,
@@ -389,9 +413,40 @@ class DemoRepository extends K53Repository {
       phone: phone,
       about: about,
       ownerUid: ownerUid,
+      address: address,
+      lat: lat,
+      lng: lng,
     ));
     _changed();
+    return id;
   }
+
+  @override
+  Future<void> setSchoolDoc(String schoolId, String kind, String url) async {
+    final i = _schools.indexWhere((s) => s.id == schoolId);
+    if (i < 0) return;
+    _schools[i] = _copySchool(_schools[i], docs: {..._schools[i].docs, kind: url});
+    _changed();
+  }
+
+  School _copySchool(School s, {SchoolStatus? status, DateTime? vettedAt, Map<String, String>? docs}) => School(
+        id: s.id,
+        name: s.name,
+        area: s.area,
+        province: s.province,
+        status: status ?? s.status,
+        lat: s.lat,
+        lng: s.lng,
+        codes: s.codes,
+        priceFrom: s.priceFrom,
+        phone: s.phone,
+        about: s.about,
+        vettedAt: vettedAt ?? s.vettedAt,
+        ownerUid: s.ownerUid,
+        address: s.address,
+        packages: s.packages,
+        docs: docs ?? s.docs,
+      );
 
   @override
   Stream<School?> watchOwnedSchool(String uid) =>
@@ -407,22 +462,8 @@ class DemoRepository extends K53Repository {
   Future<void> vetSchool(String schoolId, {required bool approve, String reason = ''}) async {
     final i = _schools.indexWhere((s) => s.id == schoolId);
     if (i < 0) return;
-    final s = _schools[i];
-    _schools[i] = School(
-      id: s.id,
-      name: s.name,
-      area: s.area,
-      province: s.province,
-      status: approve ? SchoolStatus.approved : SchoolStatus.rejected,
-      lat: s.lat,
-      lng: s.lng,
-      codes: s.codes,
-      priceFrom: s.priceFrom,
-      phone: s.phone,
-      about: s.about,
-      vettedAt: DateTime.now(),
-      ownerUid: s.ownerUid,
-    );
+    _schools[i] = _copySchool(_schools[i],
+        status: approve ? SchoolStatus.approved : SchoolStatus.rejected, vettedAt: DateTime.now());
     _changed();
   }
 
@@ -547,5 +588,49 @@ class DemoRepository extends K53Repository {
     final i = _classes.indexWhere((c) => c.id == classId);
     if (i >= 0) _classes[i] = _classes[i].copyWith(recordingLessonId: lessonId);
     _changed();
+  }
+
+  @override
+  Future<String> uploadBytes(String path, Uint8List bytes, String contentType) async =>
+      'data:$contentType;base64,${base64Encode(bytes)}';
+
+  @override
+  Future<int> importQuestions(List<Question> questions) async {
+    for (final q in questions) {
+      await saveQuestion(q);
+    }
+    return questions.length;
+  }
+
+  // ---------- Lay-buy (simulated: the first instalment is "paid" at once) ----------
+
+  @override
+  Future<String> createLaybyPlan({required School school, required LessonPackage package, required int months}) async {
+    final plan = LaybyPlan(
+      id: _id('plan'),
+      learnerUid: _uid ?? '',
+      learnerName: _user?.name ?? '',
+      schoolId: school.id,
+      schoolName: school.name,
+      packageName: package.name,
+      totalZar: package.priceZar,
+      months: months,
+      paidZar: 0,
+      status: PlanStatus.active,
+      createdAt: DateTime.now(),
+    );
+    final first = plan.instalmentZar.clamp(0, plan.totalZar);
+    _plans.insert(0, plan.copyWith(paidZar: first, status: first >= plan.totalZar ? PlanStatus.paid : PlanStatus.active));
+    _changed();
+    return 'demo:${plan.id}';
+  }
+
+  @override
+  Stream<List<LaybyPlan>> watchMyPlans(String uid) => _watch(() => _plans.where((p) => p.learnerUid == uid).toList());
+
+  @override
+  Stream<List<LaybyPlan>> watchSchoolPlans(String ownerUid) {
+    final ids = _schools.where((s) => s.ownerUid == ownerUid).map((s) => s.id).toSet();
+    return _watch(() => _plans.where((p) => ids.contains(p.schoolId)).toList());
   }
 }

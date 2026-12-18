@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,12 +6,16 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../school_mode/school_mode_screen.dart' show schoolDocKinds;
+import '../schools/schools_screens.dart' show SchoolsMap;
+import 'question_csv.dart';
 
 /// Only the owner (role: admin) gets in. Firestore and Storage rules enforce it too.
 class _AdminGate extends ConsumerWidget {
@@ -328,6 +333,31 @@ class _AdminQuestionsScreenState extends ConsumerState<AdminQuestionsScreen> {
                     icon: Icons.add,
                     onPressed: () => _edit(context, null),
                   ),
+                  const SizedBox(height: 10),
+                  K53Button(
+                    label: 'Import spreadsheet (CSV)',
+                    icon: Icons.upload_file,
+                    background: K53Colors.white,
+                    foreground: K53Colors.ink,
+                    shadow: K53Colors.ink,
+                    onPressed: () => _importCsv(context),
+                  ),
+                  TextButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Spreadsheet format'),
+                        content: SelectableText(
+                          'Save as CSV with this first row:\n\n${questionCsvColumns.join(',')}\n\n'
+                          'section: signs, rules or controls\nmodule: 1-9\ncodes: e.g. 1 2 3\n'
+                          'answer: A, B or C\nimage_url: optional\n\nExample:\n$questionCsvTemplate',
+                        ),
+                        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+                      ),
+                    ),
+                    child: const Text('What should the spreadsheet look like?',
+                        style: TextStyle(fontWeight: FontWeight.w800, color: K53Colors.blue)),
+                  ),
                   const SizedBox(height: 12),
                   for (final q in list)
                     Padding(
@@ -349,6 +379,44 @@ class _AdminQuestionsScreenState extends ConsumerState<AdminQuestionsScreen> {
         ),
       ]),
     );
+  }
+
+  Future<void> _importCsv(BuildContext context) async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['csv', 'txt'],
+      withData: true,
+    );
+    final bytes = picked?.files.single.bytes;
+    if (bytes == null) return;
+    final modules = ref.read(modulesProvider).valueOrNull ?? const <Module>[];
+    final result = questionsFromCsv(utf8.decode(bytes, allowMalformed: true), modules);
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Import ${result.questions.length} questions?'),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Text(result.errors.isEmpty
+                ? 'Every row looks good.'
+                : '${result.errors.length} rows will be skipped:\n\n${result.errors.take(30).join('\n')}'),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: result.questions.isEmpty ? null : () => Navigator.pop(c, true),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final n = await ref.read(repoProvider).importQuestions(result.questions);
+    ref.invalidate(questionPoolProvider);
+    if (context.mounted) showSnack(context, '$n questions added to the bank.');
   }
 
   Future<void> _edit(BuildContext context, Question? q) async {
@@ -427,7 +495,35 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
               ),
           ]),
           const SizedBox(height: 8),
-          TextField(controller: _image, decoration: const InputDecoration(labelText: 'Sign image URL (optional)')),
+          if (_image.text.isNotEmpty)
+            Center(child: Padding(padding: const EdgeInsets.all(8), child: K53Image(_image.text, height: 110))),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.image),
+                label: Text(_image.text.isEmpty ? 'Add sign, sketch or diagram' : 'Change picture'),
+                onPressed: () async {
+                  final f = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
+                  final file = f?.files.single;
+                  if (file?.bytes == null) return;
+                  final ext = (file!.extension ?? 'png').toLowerCase();
+                  final type = ext == 'svg' ? 'image/svg+xml' : 'image/${ext == 'jpg' ? 'jpeg' : ext}';
+                  final url = await ref.read(repoProvider).uploadBytes(
+                        'questions/${DateTime.now().millisecondsSinceEpoch}.$ext',
+                        file.bytes!,
+                        type,
+                      );
+                  setState(() => _image.text = url);
+                },
+              ),
+            ),
+            if (_image.text.isNotEmpty)
+              IconButton(
+                tooltip: 'Remove picture',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => setState(() => _image.clear()),
+              ),
+          ]),
           const SizedBox(height: 8),
           TextField(controller: _explain, maxLines: 2, decoration: const InputDecoration(labelText: "The Guru's explanation")),
           const SizedBox(height: 14),
@@ -500,7 +596,24 @@ class AdminVettingScreen extends ConsumerWidget {
                           Text(s.name, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                           Text('${s.area}, ${s.province} · ${s.phone ?? ''}'),
                           Text('Codes: ${s.codes.join(', ')}'),
+                          if (s.address.isNotEmpty) Text(s.address),
                           if (s.about.isNotEmpty) Text(s.about, style: const TextStyle(color: K53Colors.muted)),
+                          const SizedBox(height: 8),
+                          Wrap(spacing: 8, runSpacing: 8, children: [
+                            for (final e in schoolDocKinds.entries)
+                              ActionChip(
+                                avatar: Icon(s.docs.containsKey(e.key) ? Icons.description : Icons.close,
+                                    color: s.docs.containsKey(e.key) ? K53Colors.greenDark : K53Colors.redDark),
+                                label: Text(e.key[0].toUpperCase() + e.key.substring(1)),
+                                onPressed: !s.docs.containsKey(e.key) || !s.docs[e.key]!.startsWith('http')
+                                    ? null
+                                    : () => launchUrl(Uri.parse(s.docs[e.key]!), mode: LaunchMode.externalApplication),
+                              ),
+                          ]),
+                          if (s.lat != null) ...[
+                            const SizedBox(height: 8),
+                            SchoolsMap(schools: [s], height: 160),
+                          ],
                           const SizedBox(height: 10),
                           const Text('Before approving, check: registration documents, instructor permits (PrDP/ID), '
                               'roadworthy cars with dual controls.',

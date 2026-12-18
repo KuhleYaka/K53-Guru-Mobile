@@ -17,6 +17,7 @@ service cloud.firestore {
       allow create: if isMe(uid)
         && request.resource.data.role == 'learner'
         && !('premiumUntil' in request.resource.data)
+        && !('fullAccess' in request.resource.data)
         && !('schoolId' in request.resource.data);
 
       // Learners edit profile fields only. premiumUntil comes from the RevenueCat webhook.
@@ -68,7 +69,7 @@ service cloud.firestore {
       // Owners may edit their description; vetting is done by the vetSchool function.
       allow update: if isAdmin()
         || (signedIn() && resource.data.ownerUid == request.auth.uid
-            && changes().hasOnly(['about', 'phone', 'priceFrom', 'codes']));
+            && changes().hasOnly(['about', 'phone', 'priceFrom', 'codes', 'docs', 'address', 'lat', 'lng', 'packages']));
     }
 
     // ---------- Bookings ----------
@@ -95,6 +96,14 @@ service cloud.firestore {
         (resource.data.learnerUid == request.auth.uid
           && resource.data.status in ['requested', 'accepted']
           && request.resource.data.status == 'cancelled') ||
+        isAdmin());
+    }
+
+    // ---------- Lay-buy plans (written by the PayFast functions only) ----------
+    match /laybyPlans/{id} {
+      allow read: if signedIn() && (
+        resource.data.learnerUid == request.auth.uid ||
+        resource.data.schoolOwnerUid == request.auth.uid ||
         isAdmin());
     }
 

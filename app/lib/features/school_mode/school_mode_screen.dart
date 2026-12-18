@@ -1,5 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/theme.dart';
@@ -12,6 +14,19 @@ final ownedSchoolProvider = StreamProvider<School?>((ref) {
   if (uid == null) return Stream.value(null);
   return ref.watch(repoProvider).watchOwnedSchool(uid);
 });
+
+final schoolPlansProvider = StreamProvider<List<LaybyPlan>>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull;
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(repoProvider).watchSchoolPlans(uid);
+});
+
+/// Documents a school must send with its application.
+const schoolDocKinds = {
+  'registration': 'Driving school registration (required)',
+  'instructors': 'Instructor certificates',
+  'vehicles': 'Vehicle roadworthy certificates',
+};
 
 final schoolBookingsProvider = StreamProvider<List<Booking>>((ref) {
   final uid = ref.watch(authProvider).valueOrNull;
@@ -138,6 +153,26 @@ class _Bookings extends ConsumerWidget {
                 ]),
               ),
             ),
+          ...() {
+            final plans = ref.watch(schoolPlansProvider).valueOrNull ?? const <LaybyPlan>[];
+            if (plans.isEmpty) return const <Widget>[];
+            return <Widget>[
+              SectionTitle('Lay-buy plans (${plans.length})'),
+              for (final p in plans)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: K53Card(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${p.learnerName} · ${p.packageName}', style: const TextStyle(fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 6),
+                      K53Progress(p.progress, label: 'Paid'),
+                      Text('R${p.paidZar} of R${p.totalZar} paid${p.status == PlanStatus.paid ? ' · ready to start' : ''}',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+                ),
+            ];
+          }(),
           const SizedBox(height: 8),
           const Text(
             'Completed bookings are invoiced at the agreed commission. The listing fee is billed once.',
@@ -163,6 +198,10 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
   final _phone = TextEditingController();
   final _price = TextEditingController();
   final _about = TextEditingController();
+  final _address = TextEditingController();
+  final _docs = <String, PlatformFile>{};
+  double? _lat;
+  double? _lng;
   String _province = 'Gauteng';
   final _codes = <String>{'B'};
   bool _busy = false;
@@ -174,7 +213,7 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _area, _phone, _price, _about]) {
+    for (final c in [_name, _area, _phone, _price, _about, _address]) {
       c.dispose();
     }
     super.dispose();
@@ -196,7 +235,27 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
           const SizedBox(height: 16),
           TextFormField(controller: _name, decoration: const InputDecoration(labelText: 'School name'), validator: req),
           const SizedBox(height: 12),
+          TextFormField(controller: _address, decoration: const InputDecoration(labelText: 'Street address'), validator: req),
+          const SizedBox(height: 12),
           TextFormField(controller: _area, decoration: const InputDecoration(labelText: 'Area or town'), validator: req),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: Icon(_lat == null ? Icons.my_location : Icons.check_circle),
+            label: Text(_lat == null ? 'Pin the school on the map (use my location)' : 'Location pinned'),
+            onPressed: () async {
+              try {
+                var perm = await Geolocator.checkPermission();
+                if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+                final pos = await Geolocator.getCurrentPosition();
+                setState(() {
+                  _lat = pos.latitude;
+                  _lng = pos.longitude;
+                });
+              } catch (_) {
+                if (context.mounted) showSnack(context, 'Could not get your location. Turn on location and try again.');
+              }
+            },
+          ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _province,
@@ -230,26 +289,60 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
           ]),
           const SizedBox(height: 12),
           TextFormField(controller: _about, maxLines: 3, decoration: const InputDecoration(labelText: 'About your school')),
+          const SizedBox(height: 16),
+          const Text('Documents for vetting', style: TextStyle(fontWeight: FontWeight.w800)),
+          const Text('Photos or PDFs, up to 10 MB each.', style: TextStyle(color: K53Colors.muted)),
+          for (final e in schoolDocKinds.entries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(_docs.containsKey(e.key) ? Icons.check_circle : Icons.upload_file,
+                  color: _docs.containsKey(e.key) ? K53Colors.greenDark : K53Colors.ink),
+              title: Text(e.value, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: _docs[e.key] == null ? null : Text(_docs[e.key]!.name),
+              onTap: () async {
+                final f = await FilePicker.platform.pickFiles(
+                  type: FileType.custom,
+                  allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
+                  withData: true,
+                );
+                final file = f?.files.single;
+                if (file?.bytes != null) setState(() => _docs[e.key] = file!);
+              },
+            ),
           const SizedBox(height: 22),
           K53Button(
             label: 'Apply',
             busy: _busy,
             onPressed: () async {
               if (!_form.currentState!.validate() || _codes.isEmpty) return;
+              if (!_docs.containsKey('registration')) {
+                showSnack(context, 'Add your driving school registration document.');
+                return;
+              }
               final uid = ref.read(authProvider).valueOrNull;
               if (uid == null) return;
               setState(() => _busy = true);
+              final repo = ref.read(repoProvider);
               try {
-                await ref.read(repoProvider).applySchool(
-                      ownerUid: uid,
-                      name: _name.text.trim(),
-                      area: _area.text.trim(),
-                      province: _province,
-                      phone: _phone.text.trim(),
-                      codes: _codes.toList(),
-                      priceFrom: int.tryParse(_price.text.trim()),
-                      about: _about.text.trim(),
-                    );
+                final id = await repo.applySchool(
+                  ownerUid: uid,
+                  name: _name.text.trim(),
+                  area: _area.text.trim(),
+                  province: _province,
+                  phone: _phone.text.trim(),
+                  codes: _codes.toList(),
+                  priceFrom: int.tryParse(_price.text.trim()),
+                  about: _about.text.trim(),
+                  address: _address.text.trim(),
+                  lat: _lat,
+                  lng: _lng,
+                );
+                for (final e in _docs.entries) {
+                  final ext = (e.value.extension ?? 'pdf').toLowerCase();
+                  final type = ext == 'pdf' ? 'application/pdf' : 'image/${ext == 'jpg' ? 'jpeg' : ext}';
+                  final url = await repo.uploadBytes('schools/$id/docs/${e.key}.$ext', e.value.bytes!, type);
+                  await repo.setSchoolDoc(id, e.key, url);
+                }
               } finally {
                 if (mounted) setState(() => _busy = false);
               }

@@ -20,15 +20,20 @@ import '../features/tests/test_screens.dart';
 import 'theme.dart';
 
 const _publicPaths = {'/splash', '/welcome', '/auth'};
+const _openWithoutUnlock = {'/unlock', '/goal', '/access', '/school-mode'};
 
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = ValueNotifier<AsyncValue<String?>>(const AsyncLoading());
   ref.listen(authProvider, (_, next) => auth.value = next, fireImmediately: true);
   ref.onDispose(auth.dispose);
+  // Re-check the R50 unlock gate whenever the user's record changes.
+  final user = ValueNotifier<AppUser?>(null);
+  ref.listen(currentUserProvider, (_, next) => user.value = next.valueOrNull, fireImmediately: true);
+  ref.onDispose(user.dispose);
 
   return GoRouter(
     initialLocation: '/splash',
-    refreshListenable: auth,
+    refreshListenable: Listenable.merge([auth, user]),
     redirect: (context, state) {
       final path = state.matchedLocation;
       final a = auth.value;
@@ -36,6 +41,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final signedIn = a.valueOrNull != null;
       if (!signedIn) return _publicPaths.contains(path) && path != '/splash' ? null : '/welcome';
       if (_publicPaths.contains(path)) return '/home';
+      // R50 once-off unlock: until paid, only the unlock and settings screens are open.
+      final u = user.value;
+      if (u != null && !u.hasAccess && !_openWithoutUnlock.contains(path)) return '/unlock';
+      if (u != null && u.hasAccess && path == '/unlock') return '/home';
       return null;
     },
     routes: [
@@ -87,9 +96,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/drivers', builder: (_, __) => const DriversTestScreen()),
       GoRoute(path: '/drivers/checklist/:id', builder: (_, s) => ChecklistScreen(id: s.pathParameters['id']!)),
+      GoRoute(path: '/unlock', builder: (_, __) => const UnlockScreen()),
       GoRoute(path: '/subscribe', builder: (_, __) => const SubscribeScreen()),
       GoRoute(path: '/school/:id', builder: (_, s) => SchoolProfileScreen(schoolId: s.pathParameters['id']!)),
-      GoRoute(path: '/school/:id/book', builder: (_, s) => BookingScreen(schoolId: s.pathParameters['id']!)),
+      GoRoute(
+        path: '/school/:id/book',
+        builder: (_, s) => BookingScreen(schoolId: s.pathParameters['id']!, packageId: s.uri.queryParameters['package']),
+      ),
       GoRoute(path: '/access', builder: (_, __) => const AccessScreen()),
       GoRoute(path: '/admin', builder: (_, __) => const AdminHomeScreen()),
       GoRoute(path: '/admin/upload', builder: (_, __) => const AdminUploadScreen()),

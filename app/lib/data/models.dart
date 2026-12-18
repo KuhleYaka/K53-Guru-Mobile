@@ -31,6 +31,7 @@ class AppUser {
     this.premiumUntil,
     this.language = 'en',
     this.schoolId,
+    this.fullAccess = false,
   });
 
   final String uid;
@@ -49,6 +50,12 @@ class AppUser {
   /// For role == school: the school this account manages.
   final String? schoolId;
 
+  /// Paid the R50 once-off unlock (set by the RevenueCat webhook).
+  final bool fullAccess;
+
+  /// May use the app beyond the welcome screens.
+  bool get hasAccess => fullAccess || isPremium || role != UserRole.learner;
+
   bool get isPremium => premiumUntil != null && premiumUntil!.isAfter(DateTime.now());
   bool get isAdmin => role == UserRole.admin;
 
@@ -64,6 +71,7 @@ class AppUser {
       premiumUntil: _date(m['premiumUntil']),
       language: m['language'] as String? ?? 'en',
       schoolId: m['schoolId'] as String?,
+      fullAccess: m['fullAccess'] as bool? ?? false,
     );
   }
 
@@ -292,6 +300,9 @@ class School {
     this.about = '',
     this.vettedAt,
     this.ownerUid,
+    this.address = '',
+    this.packages = const [],
+    this.docs = const {},
   });
 
   final String id;
@@ -307,6 +318,13 @@ class School {
   final String about;
   final DateTime? vettedAt;
   final String? ownerUid;
+  final String address;
+
+  /// Lesson packages learners can buy, in full or on lay-buy.
+  final List<LessonPackage> packages;
+
+  /// Application documents: kind (registration, instructors, vehicles) -> file URL.
+  final Map<String, String> docs;
 
   factory School.fromDoc(DocumentSnapshot<Json> d) {
     final m = d.data()!;
@@ -324,8 +342,95 @@ class School {
       about: m['about'] as String? ?? '',
       vettedAt: _date(m['vettedAt']),
       ownerUid: m['ownerUid'] as String?,
+      address: m['address'] as String? ?? '',
+      packages: [
+        for (final p in (m['packages'] as List? ?? const []))
+          LessonPackage.fromMap(Map<String, dynamic>.from(p as Map)),
+      ],
+      docs: Map<String, String>.from(m['docs'] as Map? ?? const {}),
     );
   }
+}
+
+class LessonPackage {
+  const LessonPackage({required this.id, required this.name, required this.lessons, required this.priceZar});
+  final String id;
+  final String name;
+  final int lessons;
+  final int priceZar;
+
+  factory LessonPackage.fromMap(Map<String, dynamic> m) => LessonPackage(
+        id: m['id'] as String,
+        name: m['name'] as String,
+        lessons: (m['lessons'] as num).toInt(),
+        priceZar: (m['priceZar'] as num).toInt(),
+      );
+}
+
+enum PlanStatus { pending, active, paid, cancelled }
+
+/// Lay-buy: a lesson package paid off in monthly instalments.
+class LaybyPlan {
+  const LaybyPlan({
+    required this.id,
+    required this.learnerUid,
+    required this.learnerName,
+    required this.schoolId,
+    required this.schoolName,
+    required this.packageName,
+    required this.totalZar,
+    required this.months,
+    required this.paidZar,
+    required this.status,
+    this.createdAt,
+  });
+
+  final String id;
+  final String learnerUid;
+  final String learnerName;
+  final String schoolId;
+  final String schoolName;
+  final String packageName;
+  final int totalZar;
+  final int months;
+  final int paidZar;
+  final PlanStatus status;
+  final DateTime? createdAt;
+
+  int get instalmentZar => (totalZar / months).ceil();
+  int get remainingZar => (totalZar - paidZar).clamp(0, totalZar);
+  double get progress => totalZar == 0 ? 0 : paidZar / totalZar;
+
+  factory LaybyPlan.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return LaybyPlan(
+      id: d.id,
+      learnerUid: m['learnerUid'] as String,
+      learnerName: m['learnerName'] as String? ?? '',
+      schoolId: m['schoolId'] as String,
+      schoolName: m['schoolName'] as String? ?? '',
+      packageName: m['packageName'] as String? ?? '',
+      totalZar: (m['totalZar'] as num).toInt(),
+      months: (m['months'] as num).toInt(),
+      paidZar: (m['paidZar'] as num?)?.toInt() ?? 0,
+      status: PlanStatus.values.asNameMap()[m['status']] ?? PlanStatus.pending,
+      createdAt: _date(m['createdAt']),
+    );
+  }
+
+  LaybyPlan copyWith({int? paidZar, PlanStatus? status}) => LaybyPlan(
+        id: id,
+        learnerUid: learnerUid,
+        learnerName: learnerName,
+        schoolId: schoolId,
+        schoolName: schoolName,
+        packageName: packageName,
+        totalZar: totalZar,
+        months: months,
+        paidZar: paidZar ?? this.paidZar,
+        status: status ?? this.status,
+        createdAt: createdAt,
+      );
 }
 
 enum BookingStatus { requested, accepted, declined, completed, cancelled }

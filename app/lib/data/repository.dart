@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -239,7 +240,8 @@ class K53Repository {
       });
 
   /// A driving school applies to be listed. Admin vets it before it shows.
-  Future<void> applySchool({
+  /// Returns the new school's id so documents can be uploaded for it.
+  Future<String> applySchool({
     required String ownerUid,
     required String name,
     required String area,
@@ -248,19 +250,31 @@ class K53Repository {
     required List<String> codes,
     int? priceFrom,
     String about = '',
-  }) =>
-      db.collection('schools').add({
-        'ownerUid': ownerUid,
-        'name': name,
-        'area': area,
-        'province': province,
-        'phone': phone,
-        'codes': codes,
-        'priceFrom': priceFrom,
-        'about': about,
-        'status': 'pending',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+    String address = '',
+    double? lat,
+    double? lng,
+  }) async {
+    final ref = await db.collection('schools').add({
+      'ownerUid': ownerUid,
+      'name': name,
+      'area': area,
+      'province': province,
+      'phone': phone,
+      'codes': codes,
+      'priceFrom': priceFrom,
+      'about': about,
+      'address': address,
+      'lat': lat,
+      'lng': lng,
+      'docs': <String, String>{},
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  Future<void> setSchoolDoc(String schoolId, String kind, String url) =>
+      db.collection('schools').doc(schoolId).update({'docs.$kind': url});
 
   Stream<School?> watchOwnedSchool(String uid) => db
       .collection('schools')
@@ -391,4 +405,51 @@ class K53Repository {
 
   Future<void> attachRecording(String classId, String lessonId) =>
       db.collection('classes').doc(classId).update({'recordingLessonId': lessonId});
+
+  // ---------- Uploads & bulk import ----------
+
+  /// Uploads a picture (question image, sign, school document) and returns its URL.
+  Future<String> uploadBytes(String path, Uint8List bytes, String contentType) async {
+    final ref = storage.ref(path);
+    await ref.putData(bytes, SettableMetadata(contentType: contentType));
+    return ref.getDownloadURL();
+  }
+
+  /// Saves many questions at once (Firestore batches of up to 500 writes).
+  Future<int> importQuestions(List<Question> questions) async {
+    for (var i = 0; i < questions.length; i += 450) {
+      final batch = db.batch();
+      for (final q in questions.skip(i).take(450)) {
+        batch.set(db.collection('questions').doc(), q.toMap());
+      }
+      await batch.commit();
+    }
+    return questions.length;
+  }
+
+  // ---------- Lay-buy (PayFast) ----------
+
+  /// Creates the plan and returns the PayFast checkout page to open.
+  Future<String> createLaybyPlan({required School school, required LessonPackage package, required int months}) async {
+    final r = await functions.httpsCallable('createLaybyPlan').call({
+      'schoolId': school.id,
+      'packageId': package.id,
+      'months': months,
+    });
+    return (r.data as Map)['checkoutUrl'] as String;
+  }
+
+  Stream<List<LaybyPlan>> watchMyPlans(String uid) => db
+      .collection('laybyPlans')
+      .where('learnerUid', isEqualTo: uid)
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.map(LaybyPlan.fromDoc).toList());
+
+  Stream<List<LaybyPlan>> watchSchoolPlans(String ownerUid) => db
+      .collection('laybyPlans')
+      .where('schoolOwnerUid', isEqualTo: ownerUid)
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.map(LaybyPlan.fromDoc).toList());
 }

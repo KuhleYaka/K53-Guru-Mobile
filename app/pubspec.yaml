@@ -38,6 +38,8 @@ dependencies:
 
   # Schools, admin
   geolocator: ^13.0.2
+  flutter_map: ^7.0.2
+  latlong2: ^0.9.1
   url_launcher: ^6.3.1
   file_picker: ^8.1.7
 
@@ -51,3 +53,5 @@ flutter:
   assets:
     - assets/brand/
     - assets/demo/
+    - assets/signs/
+    - assets/diagrams/

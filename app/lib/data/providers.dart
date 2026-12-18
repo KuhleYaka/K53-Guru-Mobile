@@ -88,3 +88,9 @@ final classProvider = StreamProvider.family<ClassSession?, String>(
 final messagesProvider = StreamProvider.family<List<ChatMessage>, String>(
   (ref, id) => ref.watch(repoProvider).watchMessages(id),
 );
+
+final myPlansProvider = StreamProvider<List<LaybyPlan>>((ref) {
+  final uid = ref.watch(authProvider).valueOrNull;
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(repoProvider).watchMyPlans(uid);
+});

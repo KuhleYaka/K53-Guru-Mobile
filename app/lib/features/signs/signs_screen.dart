@@ -127,7 +127,7 @@ class _SignImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => sign.imageUrl == null
       ? Icon(Icons.signpost, size: size * 0.7)
-      : Image.network(sign.imageUrl!, height: size, semanticLabel: sign.name);
+      : K53Image(sign.imageUrl!, height: size, label: sign.name);
 }
 
 class _SignTile extends ConsumerWidget {
