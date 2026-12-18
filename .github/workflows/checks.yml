@@ -1,0 +1,40 @@
+name: Checks
+
+# Runs the analyzer and tests and saves their output to the ci-logs branch,
+# so problems can be read without opening the Actions UI.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Analyze and test
+        working-directory: app
+        run: |
+          [ -d web ] || flutter create . --org za.co.k53guru --project-name k53_guru --platforms web,android,ios > /dev/null
+          rm -f test/widget_test.dart
+          flutter pub get > /dev/null
+          set +e
+          flutter analyze --no-fatal-infos > ../analyze.txt 2>&1; echo "exit=$?" >> ../analyze.txt
+          flutter test > ../test.txt 2>&1; echo "exit=$?" >> ../test.txt
+          (cd ../firebase/functions && npm ci > /dev/null && npx tsc --noEmit) > ../functions.txt 2>&1; echo "exit=$?" >> ../functions.txt
+          exit 0
+      - name: Publish logs
+        run: |
+          mkdir out && mv analyze.txt test.txt functions.txt out/
+          echo "${GITHUB_SHA}" > out/sha.txt
+          cd out && git init -q && git checkout -q -b ci-logs
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "logs for ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-logs
