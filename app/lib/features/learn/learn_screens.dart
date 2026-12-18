@@ -14,6 +14,7 @@ import '../../data/providers.dart';
 import '../../services/ads.dart';
 import '../../services/settings.dart';
 import '../../services/speech.dart';
+import '../classes/classes_screens.dart';
 import '../tests/drivers_test_screen.dart';
 
 /// All 14 modules: learner's (signs, rules, controls) and driver's (practical test).
@@ -364,7 +365,7 @@ class _PlayerState extends ConsumerState<_Player> {
   }
 }
 
-/// Videos tab: search all lessons, filter full lessons vs quick clips.
+/// Learn tab: live classes (Teams-style) and the video library.
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -373,12 +374,16 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  int _tab = 0; // 0 classes, 1 videos
   String _q = '';
   LessonKind _kind = LessonKind.full;
+  String? _module;
 
   @override
   Widget build(BuildContext context) {
     final premium = ref.watch(isPremiumProvider);
+    final modules = ref.watch(modulesProvider).valueOrNull ?? const <Module>[];
+    final progress = ref.watch(progressProvider).valueOrNull ?? const {};
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -386,7 +391,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
           children: [
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('VIDEOS', style: K53Style.display(44)),
+              Text('LEARN', style: K53Style.display(44)),
               const Spacer(),
               TextButton(
                 onPressed: () => context.push('/syllabus'),
@@ -394,70 +399,147 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     style: TextStyle(fontWeight: FontWeight.w800, color: K53Colors.blue)),
               ),
             ]),
-            const SizedBox(height: 10),
-            TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Search: parallel parking, stop signs…',
-              ),
-              onChanged: (v) => setState(() => _q = v.toLowerCase()),
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<LessonKind>(
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: LessonKind.full, label: Text('FULL LESSONS')),
-                ButtonSegment(value: LessonKind.clip, label: Text('QUICK CLIPS')),
+                ButtonSegment(value: 0, icon: Icon(Icons.groups), label: Text('LIVE CLASSES')),
+                ButtonSegment(value: 1, icon: Icon(Icons.play_circle), label: Text('VIDEOS')),
               ],
-              selected: {_kind},
-              onSelectionChanged: (s) => setState(() => _kind = s.first),
+              selected: {_tab},
+              onSelectionChanged: (v) => setState(() => _tab = v.first),
             ),
             const SizedBox(height: 12),
-            AsyncBody(
-              value: ref.watch(lessonsProvider(null)),
-              data: (all) {
-                final list = all
-                    .where((l) => l.kind == _kind && (_q.isEmpty || l.title.toLowerCase().contains(_q)))
-                    .toList();
-                if (list.isEmpty) return const Padding(padding: EdgeInsets.all(24), child: Text('No lessons found.'));
-                return Column(children: [
-                  for (final l in list)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: K53Card(
-                        padding: const EdgeInsets.all(10),
-                        semanticLabel: '${l.title}, ${l.duration}${!l.free && !premium ? ', subscribers only' : ''}',
-                        onTap: () => context.push('/lesson/${l.id}'),
-                        child: Row(children: [
-                          Container(
-                            width: 96,
-                            height: 60,
-                            decoration: BoxDecoration(
-                              color: K53Colors.asphalt,
-                              borderRadius: BorderRadius.circular(10),
-                              image: l.thumbUrl == null
-                                  ? null
-                                  : DecorationImage(image: NetworkImage(l.thumbUrl!), fit: BoxFit.cover),
-                            ),
-                            child: Icon(!l.free && !premium ? Icons.lock : Icons.play_arrow,
-                                color: K53Colors.yellow),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(l.title, style: const TextStyle(fontWeight: FontWeight.w800)),
-                              const SizedBox(height: 4),
-                              Row(children: [
-                                Text(l.duration, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                if (l.free) ...[const SizedBox(width: 8), const Tag('FREE')],
-                              ]),
-                            ]),
-                          ),
-                        ]),
+            if (_tab == 0)
+              const ClassesView()
+            else
+              AsyncBody(
+                value: ref.watch(lessonsProvider(null)),
+                data: (all) {
+                  // Keep going: the next unwatched lesson in modules already started.
+                  final next = <Lesson>[];
+                  for (final m in modules) {
+                    final done = progress[m.id]?.lessonsDone ?? const <String>{};
+                    if (done.isEmpty) continue;
+                    final n = all.where((l) => l.moduleId == m.id && !done.contains(l.id)).firstOrNull;
+                    if (n != null) next.add(n);
+                  }
+                  final list = all
+                      .where((l) =>
+                          l.kind == _kind &&
+                          (_module == null || l.moduleId == _module) &&
+                          (_q.isEmpty || l.title.toLowerCase().contains(_q)))
+                      .toList();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    TextField(
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'Search: parallel parking, stop signs…',
                       ),
+                      onChanged: (v) => setState(() => _q = v.toLowerCase()),
                     ),
-                ]);
-              },
-            ),
+                    if (next.isNotEmpty && _q.isEmpty) ...[
+                      const SectionTitle('Keep going'),
+                      SizedBox(
+                        height: 120,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: next.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 10),
+                          itemBuilder: (_, i) => SizedBox(
+                            width: 200,
+                            child: K53Card(
+                              color: K53Colors.asphalt,
+                              padding: const EdgeInsets.all(10),
+                              semanticLabel: 'Continue: ${next[i].title}',
+                              onTap: () => context.push('/lesson/${next[i].id}'),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                const Icon(Icons.play_circle_fill, color: K53Colors.yellow, size: 28),
+                                const Spacer(),
+                                Text(next[i].title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: K53Colors.white, fontWeight: FontWeight.w800)),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    SegmentedButton<LessonKind>(
+                      segments: const [
+                        ButtonSegment(value: LessonKind.full, label: Text('FULL LESSONS')),
+                        ButtonSegment(value: LessonKind.clip, label: Text('QUICK CLIPS')),
+                      ],
+                      selected: {_kind},
+                      onSelectionChanged: (v) => setState(() => _kind = v.first),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 40,
+                      child: ListView(scrollDirection: Axis.horizontal, children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: const Text('All topics'),
+                            selected: _module == null,
+                            selectedColor: K53Colors.yellow,
+                            onSelected: (_) => setState(() => _module = null),
+                          ),
+                        ),
+                        for (final m in modules)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(m.title),
+                              selected: _module == m.id,
+                              selectedColor: K53Colors.yellow,
+                              onSelected: (_) => setState(() => _module = m.id),
+                            ),
+                          ),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    if (list.isEmpty)
+                      const Padding(padding: EdgeInsets.all(24), child: Text('No lessons found.')),
+                    for (final l in list)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: K53Card(
+                          padding: const EdgeInsets.all(10),
+                          semanticLabel:
+                              '${l.title}, ${l.duration}${!l.free && !premium ? ', subscribers only' : ''}',
+                          onTap: () => context.push('/lesson/${l.id}'),
+                          child: Row(children: [
+                            Container(
+                              width: 96,
+                              height: 60,
+                              decoration: BoxDecoration(
+                                color: K53Colors.asphalt,
+                                borderRadius: BorderRadius.circular(10),
+                                image: l.thumbUrl == null
+                                    ? null
+                                    : DecorationImage(image: NetworkImage(l.thumbUrl!), fit: BoxFit.cover),
+                              ),
+                              child: Icon(!l.free && !premium ? Icons.lock : Icons.play_arrow, color: K53Colors.yellow),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(l.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 4),
+                                Row(children: [
+                                  Text(l.duration, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  if (l.free) ...[const SizedBox(width: 8), const Tag('FREE')],
+                                ]),
+                              ]),
+                            ),
+                          ]),
+                        ),
+                      ),
+                  ]);
+                },
+              ),
           ],
         ),
       ),

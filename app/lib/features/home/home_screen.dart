@@ -77,6 +77,7 @@ class HomeScreen extends ConsumerWidget {
                 const GuruPortrait(size: 92),
               ]),
             ),
+            const _LiveClassBanner(),
             SectionTitle('Test readiness', action: 'Practise', onAction: () => context.go('/tests')),
             K53Card(
               child: Column(children: [
@@ -180,4 +181,48 @@ class _Quick extends StatelessWidget {
           Text(label.toUpperCase(), style: K53Style.display(22, color: dark ? K53Colors.white : K53Colors.ink)),
         ]),
       );
+}
+
+/// Shows the live class (or the next one) on Home.
+class _LiveClassBanner extends ConsumerWidget {
+  const _LiveClassBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final classes = ref.watch(classesProvider).valueOrNull ?? const <ClassSession>[];
+    final live = classes.where((c) => c.isLive).firstOrNull;
+    final next = live ?? classes.where((c) => c.status == ClassStatus.scheduled).firstOrNull;
+    if (next == null) return const SizedBox.shrink();
+    final d = next.startAt;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: K53Card(
+        color: live != null ? K53Colors.red : K53Colors.white,
+        semanticLabel: live != null ? 'Live class now: ${next.title}' : 'Next live class: ${next.title}',
+        onTap: () => context.push('/class/${next.id}'),
+        child: Row(children: [
+          Icon(Icons.groups, size: 34, color: live != null ? K53Colors.white : K53Colors.ink),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(live != null ? '● LIVE CLASS NOW' : 'NEXT LIVE CLASS',
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                      color: live != null ? K53Colors.white : K53Colors.muted)),
+              Text(next.title,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w900, fontSize: 16, color: live != null ? K53Colors.white : K53Colors.ink)),
+              if (live == null)
+                Text('${d.day}/${d.month} at ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          Text(live != null ? 'JOIN' : 'VIEW',
+              style: K53Style.display(22, color: live != null ? K53Colors.white : K53Colors.ink)),
+        ]),
+      ),
+    );
+  }
 }

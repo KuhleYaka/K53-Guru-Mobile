@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../features/admin/admin_screens.dart';
+import '../features/classes/classes_screens.dart';
+import '../features/classes/live_room_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learn/learn_screens.dart';
 import '../features/onboarding/onboarding_screens.dart';
@@ -64,6 +66,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
         ],
       ),
+      GoRoute(path: '/classes/new', builder: (_, __) => const ScheduleClassScreen()),
+      GoRoute(path: '/class/:id', builder: (_, s) => ClassDetailScreen(classId: s.pathParameters['id']!)),
+      GoRoute(path: '/class/:id/live', builder: (_, s) => LiveRoomScreen(classId: s.pathParameters['id']!)),
       GoRoute(path: '/syllabus', builder: (_, __) => const SyllabusScreen()),
       GoRoute(path: '/module/:id', builder: (_, s) => ModuleScreen(moduleId: s.pathParameters['id']!)),
       GoRoute(path: '/lesson/:id', builder: (_, s) => LessonScreen(lessonId: s.pathParameters['id']!)),
@@ -102,7 +107,7 @@ class MainShell extends StatelessWidget {
 
   static const _tabs = [
     (Icons.home_outlined, 'Home'),
-    (Icons.play_circle_outline, 'Videos'),
+    (Icons.school_outlined, 'Learn'),
     (Icons.warning_amber_rounded, 'Tests'),
     (Icons.place_outlined, 'Schools'),
     (Icons.person_outline, 'Me'),

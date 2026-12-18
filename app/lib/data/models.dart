@@ -374,3 +374,117 @@ class Booking {
     );
   }
 }
+
+// ---------- Live classes (Teams-like) ----------
+
+enum ClassStatus { scheduled, live, ended }
+
+class ClassSession {
+  const ClassSession({
+    required this.id,
+    required this.title,
+    required this.startAt,
+    required this.durationMin,
+    required this.status,
+    this.description = '',
+    this.moduleId,
+    this.hostName = 'The K53 Guru',
+    this.premiumOnly = false,
+    this.recordingLessonId,
+    this.attendees = 0,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final String? moduleId;
+  final String hostName;
+  final DateTime startAt;
+  final int durationMin;
+  final ClassStatus status;
+  final bool premiumOnly;
+
+  /// Lesson in the video library that holds this class's recording.
+  final String? recordingLessonId;
+  final int attendees;
+
+  DateTime get endAt => startAt.add(Duration(minutes: durationMin));
+  bool get isLive => status == ClassStatus.live;
+
+  /// Learners may open the room 10 minutes early.
+  bool get canJoin => isLive || (status == ClassStatus.scheduled && DateTime.now().isAfter(startAt.subtract(const Duration(minutes: 10))));
+
+  factory ClassSession.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return ClassSession(
+      id: d.id,
+      title: m['title'] as String,
+      description: m['description'] as String? ?? '',
+      moduleId: m['moduleId'] as String?,
+      hostName: m['hostName'] as String? ?? 'The K53 Guru',
+      startAt: _date(m['startAt']) ?? DateTime.now(),
+      durationMin: (m['durationMin'] as num?)?.toInt() ?? 60,
+      status: ClassStatus.values.asNameMap()[m['status']] ?? ClassStatus.scheduled,
+      premiumOnly: m['premiumOnly'] as bool? ?? false,
+      recordingLessonId: m['recordingLessonId'] as String?,
+      attendees: (m['attendees'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  ClassSession copyWith({ClassStatus? status, String? recordingLessonId, int? attendees}) => ClassSession(
+        id: id,
+        title: title,
+        description: description,
+        moduleId: moduleId,
+        hostName: hostName,
+        startAt: startAt,
+        durationMin: durationMin,
+        status: status ?? this.status,
+        premiumOnly: premiumOnly,
+        recordingLessonId: recordingLessonId ?? this.recordingLessonId,
+        attendees: attendees ?? this.attendees,
+      );
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.uid,
+    required this.name,
+    required this.text,
+    required this.sentAt,
+    this.isHost = false,
+    this.isQuestion = false,
+  });
+
+  final String id;
+  final String uid;
+  final String name;
+  final String text;
+  final DateTime sentAt;
+  final bool isHost;
+
+  /// Marked as a question for the Guru (shown highlighted, like Teams Q&A).
+  final bool isQuestion;
+
+  factory ChatMessage.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data()!;
+    return ChatMessage(
+      id: d.id,
+      uid: m['uid'] as String,
+      name: m['name'] as String? ?? '',
+      text: m['text'] as String? ?? '',
+      sentAt: _date(m['sentAt']) ?? DateTime.now(),
+      isHost: m['isHost'] as bool? ?? false,
+      isQuestion: m['isQuestion'] as bool? ?? false,
+    );
+  }
+}
+
+/// Where and how to connect to a live class room.
+class LiveRoomAccess {
+  const LiveRoomAccess({required this.url, required this.token, required this.isHost});
+  final String url;
+  final String token;
+  final bool isHost;
+}

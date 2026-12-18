@@ -41,6 +41,8 @@ class DemoRepository extends K53Repository {
   final _attempts = <({String kind, DateTime at, TestResult result})>[];
   final _schools = <School>[];
   final _bookings = <Booking>[];
+  final _classes = <ClassSession>[];
+  final _messages = <String, List<ChatMessage>>{};
   int _ids = 0;
   String _id(String p) => '$p-${++_ids}';
 
@@ -132,6 +134,28 @@ class DemoRepository extends K53Repository {
       School(id: 's4', name: 'Pending Example School', area: 'Mthatha', province: 'Eastern Cape', status: SchoolStatus.pending,
           codes: const ['B'], phone: '0000000000', about: 'Waiting for vetting (shows in Creator Studio).'),
     ]);
+
+    // Sample live classes: one live now, upcoming ones, and a past one with a recording.
+    DateTime at(int days, int hour) => DateTime(now.year, now.month, now.day + days, hour);
+    _classes.addAll([
+      ClassSession(id: 'c-live', title: 'Road signs Q&A', description: 'Bring your questions on regulatory and warning signs. We go through the ones people get wrong most.',
+          moduleId: 'm02-regulatory', startAt: now.subtract(const Duration(minutes: 12)), durationMin: 60, status: ClassStatus.live, attendees: 37),
+      ClassSession(id: 'c-1', title: 'Four-way stops and traffic circles', description: 'Who goes first, and how the test asks about it.',
+          moduleId: 'm08-rules', startAt: at(1, 18), durationMin: 60, status: ClassStatus.scheduled),
+      ClassSession(id: 'c-2', title: 'Full mock test walkthrough', description: 'We do a 64-question mock together and explain every answer.',
+          startAt: at(3, 19), durationMin: 90, status: ClassStatus.scheduled, premiumOnly: true),
+      ClassSession(id: 'c-3', title: "Yard test: alley docking and parallel parking", description: "Step-by-step for the driver's test yard.",
+          moduleId: 'm12-yard', startAt: at(6, 10), durationMin: 60, status: ClassStatus.scheduled),
+      ClassSession(id: 'c-past', title: 'Rules of the road crash course', moduleId: 'm08-rules',
+          startAt: at(-2, 18), durationMin: 60, status: ClassStatus.ended, recordingLessonId: 'm08-rules-deep', attendees: 52),
+    ]);
+    final t = now.subtract(const Duration(minutes: 10));
+    _messages['c-live'] = [
+      ChatMessage(id: 'm1', uid: 'host', name: 'The K53 Guru', text: 'Sawubona everyone! We start in 2 minutes.', sentAt: t, isHost: true),
+      ChatMessage(id: 'm2', uid: 'l1', name: 'Thabo', text: 'Hi Guru, from Soweto!', sentAt: t.add(const Duration(minutes: 1))),
+      ChatMessage(id: 'm3', uid: 'l2', name: 'Naledi', text: 'Is a yield sign the same as a stop sign if there are cars?', sentAt: t.add(const Duration(minutes: 3)), isQuestion: true),
+      ChatMessage(id: 'm4', uid: 'host', name: 'The K53 Guru', text: 'Great question Naledi, answering it now on video.', sentAt: t.add(const Duration(minutes: 4)), isHost: true),
+    ];
   }
 
   // ---------- Auth ----------
@@ -450,6 +474,78 @@ class DemoRepository extends K53Repository {
   @override
   Future<void> deactivateQuestion(String id) async {
     _questions.remove(id);
+    _changed();
+  }
+
+  // ---------- Live classes ----------
+
+  @override
+  Stream<List<ClassSession>> watchClasses() =>
+      _watch(() => List.of(_classes)..sort((a, b) => a.startAt.compareTo(b.startAt)));
+
+  @override
+  Stream<ClassSession?> watchClass(String id) => _watch(() => _classes.where((c) => c.id == id).firstOrNull);
+
+  @override
+  Stream<List<ChatMessage>> watchMessages(String classId) => _watch(() => List.of(_messages[classId] ?? const []));
+
+  @override
+  Future<void> sendMessage(String classId, AppUser user, String text, {bool isQuestion = false}) async {
+    (_messages[classId] ??= []).add(ChatMessage(
+      id: _id('msg'),
+      uid: user.uid,
+      name: user.name,
+      text: text,
+      sentAt: DateTime.now(),
+      isHost: user.isAdmin,
+      isQuestion: isQuestion,
+    ));
+    _changed();
+  }
+
+  @override
+  Future<LiveRoomAccess> joinClass(String classId) async {
+    final i = _classes.indexWhere((c) => c.id == classId);
+    if (i >= 0) _classes[i] = _classes[i].copyWith(attendees: _classes[i].attendees + 1);
+    _changed();
+    return LiveRoomAccess(url: 'demo', token: 'demo', isHost: _user?.isAdmin ?? false);
+  }
+
+  @override
+  Future<void> scheduleClass({
+    required String title,
+    required DateTime startAt,
+    required int durationMin,
+    String description = '',
+    String? moduleId,
+    bool premiumOnly = false,
+    String hostName = 'The K53 Guru',
+  }) async {
+    _classes.add(ClassSession(
+      id: _id('c'),
+      title: title,
+      description: description,
+      moduleId: moduleId,
+      hostName: hostName,
+      startAt: startAt,
+      durationMin: durationMin,
+      status: ClassStatus.scheduled,
+      premiumOnly: premiumOnly,
+    ));
+    _changed();
+  }
+
+  @override
+  Future<void> setClassStatus(String classId, ClassStatus status) async {
+    final i = _classes.indexWhere((c) => c.id == classId);
+    if (i >= 0) _classes[i] = _classes[i].copyWith(status: status);
+    _changed();
+  }
+
+  @override
+  Future<void> attachRecording(String classId, String lessonId) async {
+    final i = _classes.indexWhere((c) => c.id == classId);
+    if (i >= 0) _classes[i] = _classes[i].copyWith(recordingLessonId: lessonId);
     _changed();
   }
 }

@@ -78,3 +78,13 @@ final myBookingsProvider = StreamProvider<List<Booking>>((ref) {
 
 /// Free plan limit, from the business plan. Subscribers are unlimited.
 const freeMockTestsPerMonth = 3;
+
+final classesProvider = StreamProvider<List<ClassSession>>((ref) => ref.watch(repoProvider).watchClasses());
+
+final classProvider = StreamProvider.family<ClassSession?, String>(
+  (ref, id) => ref.watch(repoProvider).watchClass(id),
+);
+
+final messagesProvider = StreamProvider.family<List<ChatMessage>, String>(
+  (ref, id) => ref.watch(repoProvider).watchMessages(id),
+);

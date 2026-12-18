@@ -98,6 +98,26 @@ service cloud.firestore {
         isAdmin());
     }
 
+    // ---------- Live classes ----------
+    match /classes/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+
+      match /messages/{msgId} {
+        allow read: if signedIn();
+        // Anyone in the app can chat; isHost may only be set by an admin.
+        allow create: if signedIn()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000
+          && (request.resource.data.isHost == false || isAdmin());
+        allow delete: if isAdmin();
+      }
+      match /attendance/{uid} {
+        allow read: if isAdmin() || isMe(uid);
+      }
+    }
+
     // ---------- Server-only collections ----------
     match /commissions/{id} { allow read: if isAdmin(); }
     match /subscriptionEvents/{id} { allow read: if isAdmin(); }

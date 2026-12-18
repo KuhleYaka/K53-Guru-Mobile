@@ -6,6 +6,7 @@ import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
+import { AccessToken } from 'livekit-server-sdk';
 
 initializeApp();
 const db = getFirestore();
@@ -169,3 +170,62 @@ export const setAdmin = onCall<{ email: string; admin: boolean }>(async (req) =>
   });
   return { ok: true };
 });
+
+// ---------------------------------------------------------------------------
+// Live classes (Teams-like video rooms on LiveKit)
+// Set: firebase functions:secrets:set LIVEKIT_API_KEY / LIVEKIT_API_SECRET
+//      and LIVEKIT_URL (wss://<project>.livekit.cloud) in functions/.env
+// ---------------------------------------------------------------------------
+
+const LIVEKIT_API_KEY = defineSecret('LIVEKIT_API_KEY');
+const LIVEKIT_API_SECRET = defineSecret('LIVEKIT_API_SECRET');
+
+export const liveClassToken = onCall<{ classId: string }>(
+  { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET] },
+  async (req) => {
+    if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
+    const { classId } = req.data;
+    const cls = await db.collection('classes').doc(classId).get();
+    if (!cls.exists) throw new HttpsError('not-found', 'Class not found');
+
+    const user = (await db.collection('users').doc(req.auth.uid).get()).data() ?? {};
+    const isHost = req.auth.token.admin === true;
+    const status = cls.get('status');
+    const startAt = (cls.get('startAt') as Timestamp | undefined)?.toMillis() ?? 0;
+
+    if (!isHost) {
+      if (status === 'ended') throw new HttpsError('failed-precondition', 'This class has ended.');
+      if (status !== 'live' && Date.now() < startAt - 10 * 60 * 1000) {
+        throw new HttpsError('failed-precondition', 'The class opens 10 minutes before it starts.');
+      }
+      const premium = user.premiumUntil instanceof Timestamp && user.premiumUntil.toMillis() > Date.now();
+      if (cls.get('premiumOnly') === true && !premium) {
+        throw new HttpsError('permission-denied', 'This class is for subscribers.');
+      }
+    }
+
+    const name = (user.name as string | undefined) || req.auth.token.name || 'Learner';
+    const at = new AccessToken(LIVEKIT_API_KEY.value(), LIVEKIT_API_SECRET.value(), {
+      identity: `${isHost ? 'host' : 'learner'}:${req.auth.uid}`,
+      name: isHost ? `${name} (host)` : name,
+      ttl: '3h',
+    });
+    at.addGrant({
+      room: `class-${classId}`,
+      roomJoin: true,
+      canSubscribe: true,
+      canPublish: true, // learners can unmute to ask questions; the host can mute them
+      canPublishData: true,
+      roomAdmin: isHost,
+    });
+
+    // Attendance register (one row per learner per class).
+    const att = db.collection('classes').doc(classId).collection('attendance').doc(req.auth.uid);
+    if (!(await att.get()).exists) {
+      await att.set({ name, joinedAt: FieldValue.serverTimestamp() });
+      await cls.ref.update({ attendees: FieldValue.increment(1) });
+    }
+
+    return { url: process.env.LIVEKIT_URL ?? '', token: await at.toJwt(), isHost };
+  },
+);

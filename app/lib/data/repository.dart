@@ -322,4 +322,73 @@ class K53Repository {
 
   Future<void> deactivateQuestion(String id) =>
       db.collection('questions').doc(id).update({'active': false});
+
+  // ---------- Live classes ----------
+
+  Stream<List<ClassSession>> watchClasses() => db
+      .collection('classes')
+      .orderBy('startAt')
+      .snapshots()
+      .map((s) => s.docs.map(ClassSession.fromDoc).toList());
+
+  Stream<ClassSession?> watchClass(String id) => db
+      .collection('classes')
+      .doc(id)
+      .snapshots()
+      .map((d) => d.exists ? ClassSession.fromDoc(d) : null);
+
+  Stream<List<ChatMessage>> watchMessages(String classId) => db
+      .collection('classes')
+      .doc(classId)
+      .collection('messages')
+      .orderBy('sentAt')
+      .limitToLast(300)
+      .snapshots()
+      .map((s) => s.docs.map(ChatMessage.fromDoc).toList());
+
+  Future<void> sendMessage(String classId, AppUser user, String text, {bool isQuestion = false}) =>
+      db.collection('classes').doc(classId).collection('messages').add({
+        'uid': user.uid,
+        'name': user.name,
+        'text': text,
+        'isHost': user.isAdmin,
+        'isQuestion': isQuestion,
+        'sentAt': FieldValue.serverTimestamp(),
+      });
+
+  /// Records attendance and returns a short-lived token for the video room.
+  /// The Cloud Function checks the learner may join (premium classes).
+  Future<LiveRoomAccess> joinClass(String classId) async {
+    final r = await functions.httpsCallable('liveClassToken').call({'classId': classId});
+    final m = Map<String, dynamic>.from(r.data as Map);
+    return LiveRoomAccess(url: m['url'] as String, token: m['token'] as String, isHost: m['isHost'] as bool? ?? false);
+  }
+
+  Future<void> scheduleClass({
+    required String title,
+    required DateTime startAt,
+    required int durationMin,
+    String description = '',
+    String? moduleId,
+    bool premiumOnly = false,
+    String hostName = 'The K53 Guru',
+  }) =>
+      db.collection('classes').add({
+        'title': title,
+        'description': description,
+        'moduleId': moduleId,
+        'hostName': hostName,
+        'startAt': Timestamp.fromDate(startAt),
+        'durationMin': durationMin,
+        'premiumOnly': premiumOnly,
+        'status': 'scheduled',
+        'attendees': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+  Future<void> setClassStatus(String classId, ClassStatus status) =>
+      db.collection('classes').doc(classId).update({'status': status.name});
+
+  Future<void> attachRecording(String classId, String lessonId) =>
+      db.collection('classes').doc(classId).update({'recordingLessonId': lessonId});
 }
