@@ -24,4 +24,20 @@ g = next(pathlib.Path('android/app').glob('build.gradle*'))
 s = g.read_text()
 s = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', s)
 s = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', s)
+# Code shrinking (R8) removed classes that plugins load by name, which crashed the
+# app on launch. Keep it off, and keep those classes in case shrinking is turned on.
+if 'isMinifyEnabled' not in s and 'minifyEnabled' not in s:
+    if g.suffix == '.kts':
+        s = re.sub(r'(release\s*\{)', r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles("proguard-rules.pro")', s, count=1)
+    else:
+        s = re.sub(r'(release\s*\{)', r'\1\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles "proguard-rules.pro"', s, count=1)
+if 'isMinifyEnabled = false' not in s and 'minifyEnabled false' not in s:
+    sys.exit('gradle patch failed: release block not found')
 g.write_text(s)
+pathlib.Path('android/app/proguard-rules.pro').write_text(
+    '-keep class androidx.work.** { *; }\n'
+    '-keep class * extends androidx.room.RoomDatabase { <init>(); }\n'
+    '-keep class io.flutter.plugins.** { *; }\n'
+    '-keep class com.google.android.gms.** { *; }\n'
+    '-dontwarn **\n')
+print(s)
