@@ -24,7 +24,9 @@ Future<void> main() async {
     runApp(const ProviderScope(child: K53GuruApp()));
     return;
   }
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(
+    options: _useEmulators ? DefaultFirebaseOptions.emulator : DefaultFirebaseOptions.currentPlatform,
+  );
 
   if (_useEmulators) {
     const host = String.fromEnvironment('EMULATOR_HOST', defaultValue: '10.0.2.2');
