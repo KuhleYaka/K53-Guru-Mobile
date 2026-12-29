@@ -53,7 +53,11 @@ jobs:
             cp branding/android/mipmap-$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
           done
 
-      - run: flutter pub get
+      - name: Packages
+        run: |
+          flutter pub upgrade --major-versions google_mobile_ads
+          flutter pub outdated --no-dev-dependencies || true
+          grep -A3 'google_mobile_ads:' pubspec.yaml
 
       - name: Build APK
         run: flutter build apk --release --dart-define=TEST_BUILD=true
