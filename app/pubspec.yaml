@@ -31,7 +31,7 @@ dependencies:
 
   # Money
   purchases_flutter: ^8.10.0
-  google_mobile_ads: ^5.3.1
+  google_mobile_ads: ^9.3.0
 
   # Live classes (video rooms)
   livekit_client: ^2.4.0
