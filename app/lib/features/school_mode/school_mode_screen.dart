@@ -300,13 +300,11 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
               title: Text(e.value, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: _docs[e.key] == null ? null : Text(_docs[e.key]!.name),
               onTap: () async {
-                final f = await FilePicker.platform.pickFiles(
+                final file = await FilePicker.pickFile(
                   type: FileType.custom,
                   allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
-                  withData: true,
                 );
-                final file = f?.files.single;
-                if (file?.bytes != null) setState(() => _docs[e.key] = file!);
+                if (file != null) setState(() => _docs[e.key] = file);
               },
             ),
           const SizedBox(height: 22),
@@ -340,7 +338,7 @@ class _ApplyFormState extends ConsumerState<_ApplyForm> {
                 for (final e in _docs.entries) {
                   final ext = (e.value.extension ?? 'pdf').toLowerCase();
                   final type = ext == 'pdf' ? 'application/pdf' : 'image/${ext == 'jpg' ? 'jpeg' : ext}';
-                  final url = await repo.uploadBytes('schools/$id/docs/${e.key}.$ext', e.value.bytes!, type);
+                  final url = await repo.uploadBytes('schools/$id/docs/${e.key}.$ext', await e.value.readAsBytes(), type);
                   await repo.setSchoolDoc(id, e.key, url);
                 }
               } finally {

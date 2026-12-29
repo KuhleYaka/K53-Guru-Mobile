@@ -155,8 +155,8 @@ class _AdminUploadScreenState extends ConsumerState<AdminUploadScreen> {
   }
 
   Future<void> _pick() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.video);
-    final path = r?.files.single.path;
+    final r = await FilePicker.pickFile(type: FileType.video);
+    final path = r?.path;
     if (path == null) return;
     final file = File(path);
     // Read the length so learners see it on the lesson card.
@@ -382,13 +382,12 @@ class _AdminQuestionsScreenState extends ConsumerState<AdminQuestionsScreen> {
   }
 
   Future<void> _importCsv(BuildContext context) async {
-    final picked = await FilePicker.platform.pickFiles(
+    final picked = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['csv', 'txt'],
-      withData: true,
     );
-    final bytes = picked?.files.single.bytes;
-    if (bytes == null) return;
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
     final modules = ref.read(modulesProvider).valueOrNull ?? const <Module>[];
     final result = questionsFromCsv(utf8.decode(bytes, allowMalformed: true), modules);
     if (!context.mounted) return;
@@ -503,14 +502,14 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
                 icon: const Icon(Icons.image),
                 label: Text(_image.text.isEmpty ? 'Add sign, sketch or diagram' : 'Change picture'),
                 onPressed: () async {
-                  final f = await FilePicker.platform.pickFiles(type: FileType.image, withData: true);
-                  final file = f?.files.single;
-                  if (file?.bytes == null) return;
-                  final ext = (file!.extension ?? 'png').toLowerCase();
+                  final file = await FilePicker.pickFile(type: FileType.image);
+                  if (file == null) return;
+                  final bytes = await file.readAsBytes();
+                  final ext = (file.extension ?? 'png').toLowerCase();
                   final type = ext == 'svg' ? 'image/svg+xml' : 'image/${ext == 'jpg' ? 'jpeg' : ext}';
                   final url = await ref.read(repoProvider).uploadBytes(
                         'questions/${DateTime.now().millisecondsSinceEpoch}.$ext',
-                        file.bytes!,
+                        bytes,
                         type,
                       );
                   setState(() => _image.text = url);

@@ -55,7 +55,7 @@ jobs:
 
       - name: Packages
         run: |
-          flutter pub upgrade --major-versions file_picker
+          flutter pub get
           flutter pub outdated --no-dev-dependencies || true
           grep -A3 'google_mobile_ads:' pubspec.yaml
 
