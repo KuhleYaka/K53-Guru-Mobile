@@ -49,8 +49,8 @@ jobs:
           sed -i "s|<application|$PERMS<application|" "$M"
           sed -i -E 's|(<application[^>]*>)|\1<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>|' "$M"
           # App icon from the K53 Guru logo
-          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            convert assets/brand/k53-guru-logo.png -resize ${d#*:}x${d#*:}^ -gravity center -extent ${d#*:}x${d#*:} android/app/src/main/res/mipmap-${d%%:*}/ic_launcher.png
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp branding/android/mipmap-$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
           done
 
       - run: flutter pub get
