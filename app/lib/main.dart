@@ -36,10 +36,18 @@ Future<void> main() async {
     FirebaseFunctions.instanceFor(region: 'africa-south1').useFunctionsEmulator(host, 5001);
   }
 
-  FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+  try {
+    FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: true);
+  } catch (e) {
+    debugPrint('Firestore settings: $e');
+  }
 
   // Ads and store billing exist only on Android/iOS; the web build is a preview.
-  if (!kIsWeb) await Future.wait([Ads.init(), Billing.init()]);
+  // They start in the background so a problem with either never stops the app opening.
+  if (!kIsWeb) {
+    Ads.init().catchError((Object e) => debugPrint('Ads init failed: $e'));
+    Billing.init().catchError((Object e) => debugPrint('Billing init failed: $e'));
+  }
 
   runApp(const ProviderScope(child: K53GuruApp()));
 }

@@ -39,16 +39,7 @@ jobs:
         run: |
           flutter create . --org za.co.k53guru --project-name k53_guru --platforms android > /dev/null
           rm -f test/widget_test.dart
-          G=$(ls android/app/build.gradle* | head -1)
-          sed -i -E 's/minSdk\s*=\s*flutter\.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$G"
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|android:label="k53_guru"|android:label="K53 Guru"|' "$M"
-          PERMS=''
-          for p in INTERNET ACCESS_NETWORK_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS BLUETOOTH_CONNECT WAKE_LOCK; do
-            PERMS="$PERMS<uses-permission android:name=\"android.permission.$p\"/>"
-          done
-          sed -i "s|<application|$PERMS<application|" "$M"
-          sed -i -E 's|(<application[^>]*>)|\1<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>|' "$M"
+          python3 ../tool/patch_android.py
           # App icon from the K53 Guru logo
           for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             cp branding/android/mipmap-$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
@@ -62,6 +53,30 @@ jobs:
 
       - name: Build APK
         run: flutter build apk --release --dart-define=TEST_BUILD=true
+
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Launch test on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          working-directory: app
+          script: bash ../tool/smoke_test.sh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload launch log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-log
+          path: app/launch-log.txt
+          if-no-files-found: ignore
 
       - name: Publish to the android-test release
         env:
