@@ -19,6 +19,10 @@ import '../features/tests/drivers_test_screen.dart';
 import '../features/tests/test_screens.dart';
 import 'theme.dart';
 
+/// Phone test builds (--dart-define=TEST_BUILD=true) skip the R50 unlock so
+/// testers can use everything before payments are live.
+const _testBuild = bool.fromEnvironment('TEST_BUILD');
+
 const _publicPaths = {'/splash', '/welcome', '/auth'};
 const _openWithoutUnlock = {'/unlock', '/goal', '/access', '/school-mode'};
 
@@ -43,6 +47,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (_publicPaths.contains(path)) return '/home';
       // R50 once-off unlock: until paid, only the unlock and settings screens are open.
       final u = user.value;
+      if (_testBuild) return path == '/unlock' ? '/home' : null;
       if (u != null && !u.hasAccess && !_openWithoutUnlock.contains(path)) return '/unlock';
       if (u != null && u.hasAccess && path == '/unlock') return '/home';
       return null;

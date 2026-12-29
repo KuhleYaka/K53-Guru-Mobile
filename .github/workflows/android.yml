@@ -1,0 +1,68 @@
+name: Android test build
+
+# Builds an installable APK that uses the real Firebase project (k53-guru)
+# and publishes it as the "android-test" release, so it can be downloaded
+# straight onto a phone.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Android project
+        run: |
+          flutter create . --org za.co.k53guru --project-name k53_guru --platforms android > /dev/null
+          rm -f test/widget_test.dart
+          G=$(ls android/app/build.gradle* | head -1)
+          sed -i -E 's/minSdk\s*=\s*flutter\.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$G"
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="k53_guru"|android:label="K53 Guru"|' "$M"
+          PERMS=''
+          for p in INTERNET ACCESS_NETWORK_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION CAMERA RECORD_AUDIO MODIFY_AUDIO_SETTINGS BLUETOOTH_CONNECT WAKE_LOCK; do
+            PERMS="$PERMS<uses-permission android:name=\"android.permission.$p\"/>"
+          done
+          sed -i "s|<application|$PERMS<application|" "$M"
+          sed -i -E 's|(<application[^>]*>)|\1<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>|' "$M"
+          # App icon from the K53 Guru logo
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            convert assets/brand/k53-guru-logo.png -resize ${d#*:}x${d#*:}^ -gravity center -extent ${d#*:}x${d#*:} android/app/src/main/res/mipmap-${d%%:*}/ic_launcher.png
+          done
+
+      - run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release --dart-define=TEST_BUILD=true
+
+      - name: Publish to the android-test release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk k53-guru.apk
+          gh release delete android-test -y --cleanup-tag 2>/dev/null || true
+          gh release create android-test k53-guru.apk --prerelease --title "K53 Guru – Android test build" \
+            --notes "Install on an Android phone: open this page on the phone, tap k53-guru.apk, then allow installing from this source. Built from ${GITHUB_SHA::7}."
