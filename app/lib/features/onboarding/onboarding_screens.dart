@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
@@ -265,14 +266,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               const SizedBox(height: 12),
               _SocialButton(
                 label: 'Continue with Google',
-                mark: 'G',
+                icon: SvgPicture.asset('assets/brand/google-g.svg', width: 22, height: 22),
                 onPressed: _busy ? null : () => _social(ref.read(repoProvider).signInWithGoogle),
               ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
                 const SizedBox(height: 10),
                 _SocialButton(
                   label: 'Continue with Apple',
-                  mark: '',
+                  icon: const Icon(Icons.apple, size: 26, color: Colors.white),
                   dark: true,
                   onPressed: _busy ? null : () => _social(ref.read(repoProvider).signInWithApple),
                 ),
@@ -294,9 +295,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 }
 
 class _SocialButton extends StatelessWidget {
-  const _SocialButton({required this.label, required this.mark, required this.onPressed, this.dark = false});
+  const _SocialButton({required this.label, required this.icon, required this.onPressed, this.dark = false});
   final String label;
-  final String mark;
+  final Widget icon;
   final VoidCallback? onPressed;
   final bool dark;
 
@@ -312,7 +313,7 @@ class _SocialButton extends StatelessWidget {
           ),
           onPressed: onPressed,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(mark, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            icon,
             const SizedBox(width: 10),
             Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           ]),
