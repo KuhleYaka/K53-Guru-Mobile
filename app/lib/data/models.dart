@@ -587,6 +587,14 @@ class ChatMessage {
 }
 
 /// Where and how to connect to a live class room.
+/// A reason a learner can't join a class (shown as-is).
+class ClassJoinException implements Exception {
+  const ClassJoinException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 class LiveRoomAccess {
   const LiveRoomAccess({required this.url, required this.token, required this.isHost});
   final String url;

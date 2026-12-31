@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -427,10 +428,58 @@ class K53Repository {
 
   /// Records attendance and returns a short-lived token for the video room.
   /// The Cloud Function checks the learner may join (premium classes).
+  /// LiveKit Cloud development token server, used by phone test builds until the
+  /// liveClassToken function is deployed (it needs the Blaze plan). Not for production.
+  static const _devTokenServer = String.fromEnvironment('LIVEKIT_DEV_TOKEN_SERVER');
+
   Future<LiveRoomAccess> joinClass(String classId) async {
+    if (_devTokenServer.isNotEmpty) return _joinWithDevTokenServer(classId);
     final r = await functions.httpsCallable('liveClassToken').call({'classId': classId});
     final m = Map<String, dynamic>.from(r.data as Map);
     return LiveRoomAccess(url: m['url'] as String, token: m['token'] as String, isHost: m['isHost'] as bool? ?? false);
+  }
+
+  /// Same rules as the liveClassToken function, checked in the app for test builds.
+  Future<LiveRoomAccess> _joinWithDevTokenServer(String classId) async {
+    final me = auth.currentUser;
+    if (me == null) throw const ClassJoinException('Please log in again to join the class.');
+    final isHost = (await me.getIdTokenResult()).claims?['admin'] == true;
+    final cls = await db.collection('classes').doc(classId).get();
+    if (!cls.exists) throw const ClassJoinException('This class no longer exists.');
+    final user = (await _user(me.uid).get()).data() ?? const {};
+    if (!isHost) {
+      final status = cls.data()?['status'];
+      final startAt = (cls.data()?['startAt'] as Timestamp?)?.toDate() ?? DateTime.now();
+      if (status == 'ended') throw const ClassJoinException('This class has ended.');
+      if (status != 'live' && DateTime.now().isBefore(startAt.subtract(const Duration(minutes: 10)))) {
+        throw const ClassJoinException('The class opens 10 minutes before it starts.');
+      }
+      final until = (user['premiumUntil'] as Timestamp?)?.toDate();
+      final premium = until != null && until.isAfter(DateTime.now());
+      if (cls.data()?['premiumOnly'] == true && !premium) {
+        throw const ClassJoinException('This class is for premium subscribers.');
+      }
+    }
+    final name = (user['name'] as String?)?.trim().isNotEmpty == true ? user['name'] as String : (me.displayName ?? 'Learner');
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.postUrl(Uri.parse('https://cloud-api.livekit.io/api/v2/sandbox/connection-details'));
+      req.headers
+        ..set('X-Sandbox-ID', _devTokenServer)
+        ..contentType = ContentType.json;
+      req.write(jsonEncode({
+        'room_name': 'class-$classId',
+        'participant_name': isHost ? '$name (host)' : name,
+        'participant_identity': '${isHost ? 'host' : 'learner'}:${me.uid}',
+      }));
+      final res = await req.close();
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) throw ClassJoinException('The class server said no (${res.statusCode}). Try again.');
+      final m = jsonDecode(body) as Map<String, dynamic>;
+      return LiveRoomAccess(url: m['server_url'] as String, token: m['participant_token'] as String, isHost: isHost);
+    } finally {
+      client.close();
+    }
   }
 
   Future<void> scheduleClass({

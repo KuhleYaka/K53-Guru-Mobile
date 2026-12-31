@@ -118,6 +118,13 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
         _events = events;
         _connecting = false;
       });
+    } on ClassJoinException catch (e) {
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _error = e.message;
+        });
+      }
     } on FirebaseFunctionsException catch (e) {
       debugPrint('liveClassToken: ${e.code} ${e.message}');
       if (mounted) {

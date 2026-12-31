@@ -56,7 +56,7 @@ jobs:
           grep -A3 'google_mobile_ads:' pubspec.yaml
 
       - name: Build APK
-        run: flutter build apk --release --dart-define=TEST_BUILD=true
+        run: flutter build apk --release --dart-define=TEST_BUILD=true --dart-define=LIVEKIT_DEV_TOKEN_SERVER=k53guru-kr9lrr
 
       - name: Check signing key (must match the SHA-1 registered in Firebase)
         run: |
