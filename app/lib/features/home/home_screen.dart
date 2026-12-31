@@ -55,7 +55,7 @@ class HomeScreen extends ConsumerWidget {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Sawubona, ${user?.name.split(' ').first ?? 'learner'}',
+                    Text('Sawubona, ${_firstName(user?.name)}',
                         style: const TextStyle(color: K53Colors.white, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 4),
                     Text(next == null ? 'ALL MODULES DONE. BOOK YOUR TEST!' : 'CONTINUE: ${next.title}',
@@ -225,4 +225,12 @@ class _LiveClassBanner extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// "Thabo Mokoena" -> "Thabo"; names like "The K53 Guru" are kept whole.
+String _firstName(String? name) {
+  final n = (name ?? '').trim();
+  if (n.isEmpty) return 'learner';
+  final first = n.split(' ').first;
+  return first.toLowerCase() == 'the' ? n : first;
 }
