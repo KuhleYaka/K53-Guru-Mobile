@@ -83,3 +83,46 @@ pathlib.Path('android/app/proguard-rules.pro').write_text(
     '-keep class com.google.android.gms.** { *; }\n'
     '-dontwarn **\n')
 print(s)
+
+# ---------------------------------------------------------------------------
+# Background blur (native): our MainActivity + BackgroundBlur processor,
+# ML Kit selfie segmentation, and compile access to the WebRTC classes that
+# flutter_webrtc uses (same version as the plugin).
+import json, shutil
+main = next(pathlib.Path('android/app/src/main').rglob('MainActivity.kt'))
+for f in ['MainActivity.kt', 'BackgroundBlur.kt']:
+    shutil.copy(pathlib.Path('native/android') / f, main.parent / f)
+
+webrtc = None
+cfg = json.loads(pathlib.Path('.dart_tool/package_config.json').read_text())
+for pkg in cfg['packages']:
+    if pkg['name'] == 'flutter_webrtc':
+        root = pkg['rootUri'].replace('file://', '')
+        if not root.startswith('/'):
+            root = str((pathlib.Path('.dart_tool') / root).resolve())
+        for gf in pathlib.Path(root, 'android').glob('build.gradle*'):
+            m = re.search(r"io\.github\.webrtc-sdk:android:([0-9.]+)", gf.read_text())
+            if m:
+                webrtc = m.group(1)
+if not webrtc:
+    sys.exit('could not find the webrtc-sdk version used by flutter_webrtc')
+print('webrtc-sdk', webrtc)
+
+g = next(pathlib.Path('android/app').glob('build.gradle*'))
+s = g.read_text()
+if 'segmentation-selfie' not in s:
+    if g.suffix == '.kts':
+        s += f'''
+dependencies {{
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    compileOnly("io.github.webrtc-sdk:android:{webrtc}")
+}}
+'''
+    else:
+        s += f'''
+dependencies {{
+    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+    compileOnly 'io.github.webrtc-sdk:android:{webrtc}'
+}}
+'''
+    g.write_text(s)

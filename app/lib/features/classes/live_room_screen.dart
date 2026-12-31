@@ -15,6 +15,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../services/blur.dart';
 import '../../services/captions.dart';
 import 'class_panels.dart';
 import 'classes_screens.dart';
@@ -76,6 +77,8 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
 
   // Views
   bool _gallery = false;
+  bool _blur = false;
+  String? _blurredTrack;
   bool _lowData = false;
 
   // Stage extras (synced to everyone by teachers)
@@ -264,6 +267,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
       if (_mic) await room.localParticipant?.setMicrophoneEnabled(true);
       if (_cam) await room.localParticipant?.setCameraEnabled(true);
     }
+    _blurredTrack = null;
     if (!mounted) {
       await room.disconnect();
       return;
@@ -273,6 +277,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
       _events = events;
       _connecting = false;
     });
+    if (_blur && _cam) unawaited(_applyBlur());
   }
 
   /// Moves to a breakout room or back to the main room.
@@ -492,6 +497,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
         }
       } else {
         await _room?.localParticipant?.setCameraEnabled(_cam);
+        if (_cam && _blur) await _applyBlur();
       }
     } catch (_) {
       _cam = false;
@@ -700,6 +706,43 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
     } else {
       showSnack(context, 'Captions could not start on this phone. Check the microphone permission.');
     }
+  }
+
+  // ---------- Background blur ----------
+
+  String? get _cameraTrackId {
+    for (final pub in _room?.localParticipant?.videoTrackPublications ?? const <TrackPublication>[]) {
+      final t = pub.track;
+      if (pub.source == TrackSource.camera && t != null) return t.mediaStreamTrack.id;
+    }
+    return null;
+  }
+
+  Future<bool> _applyBlur() async {
+    final id = _cameraTrackId;
+    if (id == null) return false;
+    if (_blurredTrack == id) return true;
+    final ok = await BackgroundBlurService.set(id, true);
+    if (ok) _blurredTrack = id;
+    return ok;
+  }
+
+  Future<void> _toggleBlur() async {
+    if (_blur) {
+      final id = _blurredTrack;
+      if (id != null) await BackgroundBlurService.set(id, false);
+      setState(() {
+        _blur = false;
+        _blurredTrack = null;
+      });
+      return;
+    }
+    if (!_cam) await _toggleCam();
+    _blur = true;
+    final ok = await _applyBlur();
+    if (!mounted) return;
+    setState(() => _blur = ok);
+    showSnack(context, ok ? 'Your background is blurred.' : 'Background blur is not available on this phone.');
   }
 
   // ---------- Low data ----------
@@ -1042,6 +1085,12 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
                   title: Text(_showCaptions ? 'Hide captions' : 'Show captions'),
                   onTap: () => act(() => setState(() => _showCaptions = !_showCaptions)),
                 ),
+                if (BackgroundBlurService.supported && !_demo)
+                  ListTile(
+                    leading: Icon(_blur ? Icons.blur_off : Icons.blur_on),
+                    title: Text(_blur ? 'Stop blurring my background' : 'Blur my background'),
+                    onTap: () => act(_toggleBlur),
+                  ),
                 ListTile(
                   leading: Icon(_lowData ? Icons.videocam : Icons.data_saver_on),
                   title: Text(_lowData ? 'Turn video back on' : 'Low-data mode (audio only)'),
