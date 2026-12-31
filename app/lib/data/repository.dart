@@ -465,8 +465,8 @@ class K53Repository {
     try {
       final req = await client.postUrl(Uri.parse('https://cloud-api.livekit.io/api/v2/sandbox/connection-details'));
       final room = 'class-$classId';
-      // Send a normal (non-chunked) JSON body: the token server ignores chunked bodies
-      // and would put every phone in its own random room.
+      // Content-Type must be exactly "application/json": with "; charset=utf-8" the token
+      // server ignores the body and puts every phone in its own random room.
       final bytes = utf8.encode(jsonEncode({
         'room_name': room,
         'participant_name': isHost ? '$name (host)' : name,
