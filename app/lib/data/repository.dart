@@ -464,21 +464,41 @@ class K53Repository {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req = await client.postUrl(Uri.parse('https://cloud-api.livekit.io/api/v2/sandbox/connection-details'));
-      req.headers
-        ..set('X-Sandbox-ID', _devTokenServer)
-        ..contentType = ContentType.json;
-      req.write(jsonEncode({
-        'room_name': 'class-$classId',
+      final room = 'class-$classId';
+      // Send a normal (non-chunked) JSON body: the token server ignores chunked bodies
+      // and would put every phone in its own random room.
+      final bytes = utf8.encode(jsonEncode({
+        'room_name': room,
         'participant_name': isHost ? '$name (host)' : name,
         'participant_identity': '${isHost ? 'host' : 'learner'}:${me.uid}:${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}',
       }));
+      req.headers
+        ..set('X-Sandbox-ID', _devTokenServer)
+        ..set(HttpHeaders.contentTypeHeader, 'application/json');
+      req.contentLength = bytes.length;
+      req.add(bytes);
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) throw ClassJoinException('The class server said no (${res.statusCode}). Try again.');
       final m = jsonDecode(body) as Map<String, dynamic>;
-      return LiveRoomAccess(url: m['server_url'] as String, token: m['participant_token'] as String, isHost: isHost);
+      final token = m['participant_token'] as String;
+      if (_tokenRoom(token) != room) {
+        throw const ClassJoinException('Could not get into the class room. Please try again.');
+      }
+      return LiveRoomAccess(url: m['server_url'] as String, token: token, isHost: isHost);
     } finally {
       client.close();
+    }
+  }
+
+  /// The room a LiveKit access token is for (read from its payload).
+  static String? _tokenRoom(String jwt) {
+    try {
+      final part = jwt.split('.')[1];
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(part)))) as Map<String, dynamic>;
+      return (payload['video'] as Map?)?['room'] as String?;
+    } catch (_) {
+      return null;
     }
   }
 
