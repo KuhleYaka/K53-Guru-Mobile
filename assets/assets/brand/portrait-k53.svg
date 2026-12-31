@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <clipPath id="circ"><circle cx="300" cy="300" r="282"/></clipPath>
+    <radialGradient id="bg" cx="50%" cy="40%" r="65%">
+      <stop offset="0" stop-color="#FFD54A"/><stop offset="1" stop-color="#F5A800"/>
+    </radialGradient>
+    <radialGradient id="skin" cx="42%" cy="38%" r="62%">
+      <stop offset="0" stop-color="#B9774C"/>
+      <stop offset="0.45" stop-color="#9A5E3A"/>
+      <stop offset="0.8" stop-color="#7A462A"/>
+      <stop offset="1" stop-color="#5E331E"/>
+    </radialGradient>
+    <radialGradient id="scalp" cx="40%" cy="30%" r="55%">
+      <stop offset="0" stop-color="#C98A5E"/><stop offset="0.6" stop-color="#9A5E3A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="neck" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5A311D"/><stop offset="1" stop-color="#7C4A2C"/>
+    </linearGradient>
+    <radialGradient id="ear" cx="50%" cy="45%" r="60%">
+      <stop offset="0" stop-color="#9C603B"/><stop offset="1" stop-color="#6A3A22"/>
+    </radialGradient>
+    <linearGradient id="lipU" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6A3826"/><stop offset="1" stop-color="#53291B"/>
+    </linearGradient>
+    <linearGradient id="lipL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9E5B4C"/><stop offset="0.6" stop-color="#B67466"/><stop offset="1" stop-color="#8A4C3E"/>
+    </linearGradient>
+    <radialGradient id="iris" cx="45%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#6B3E22"/><stop offset="0.7" stop-color="#3A1E10"/><stop offset="1" stop-color="#1A0D06"/>
+    </radialGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262626"/><stop offset="1" stop-color="#101010"/>
+    </linearGradient>
+    <linearGradient id="knit" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#C9D6E8"/><stop offset="1" stop-color="#E3EAF4"/>
+    </linearGradient>
+    <pattern id="zig" width="28" height="20" patternUnits="userSpaceOnUse">
+      <rect width="28" height="20" fill="url(#knit)"/>
+      <path d="M0 14l7-7 7 7 7-7 7 7" fill="none" stroke="#4E86B8" stroke-width="3"/>
+      <path d="M0 20l7-5 7 5 7-5 7 5" fill="none" stroke="#2FB3A5" stroke-width="2"/>
+    </pattern>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="soft2" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+
+  <circle cx="300" cy="300" r="296" fill="#111111"/>
+  <circle cx="300" cy="300" r="284" fill="url(#bg)"/>
+
+  <g clip-path="url(#circ)">
+    <!-- shoulders / knit body -->
+    <path d="M40 620c10-110 90-170 260-170s250 60 260 170z" fill="url(#zig)" stroke="#111111" stroke-width="6"/>
+    <!-- neck -->
+    <path d="M222 410c4 40 0 60-10 80h176c-10-20-14-40-10-80z" fill="url(#neck)" stroke="#111111" stroke-width="5"/>
+    <!-- collar -->
+    <path d="M190 448l110 62 110-62 50 34-34 96-126-58-126 58-34-96z" fill="url(#shirt)" stroke="#111111" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M170 476l38-24 92 54 92-54 38 24" fill="none" stroke="#2FB3A5" stroke-width="7" stroke-linejoin="round"/>
+    <g fill="#E8F2F1"><path d="M214 520l10-10 10 10-10 10zM366 520l10-10 10 10-10 10z"/><path d="M196 548l7-7 7 7-7 7zM390 548l7-7 7 7-7 7z"/></g>
+    <circle cx="300" cy="540" r="7" fill="#5A4632" stroke="#111111" stroke-width="2.5"/>
+
+    <!-- ears -->
+    <path d="M118 270c-26-6-36 24-28 52 8 30 26 44 44 38z" fill="url(#ear)" stroke="#111111" stroke-width="5"/>
+    <path d="M482 270c26-6 36 24 28 52-8 30-26 44-44 38z" fill="url(#ear)" stroke="#111111" stroke-width="5"/>
+    <path d="M110 296c6-8 16-6 18 6M490 296c-6-8-16-6-18 6" fill="none" stroke="#4A2614" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- head -->
+    <path d="M116 252c0-118 76-182 184-182s184 64 184 182c0 84-16 136-52 178-36 40-80 70-132 70s-96-30-132-70c-36-42-52-94-52-178z" fill="url(#skin)" stroke="#111111" stroke-width="6"/>
+    <ellipse cx="270" cy="150" rx="110" ry="64" fill="url(#scalp)"/>
+    <path d="M220 104c26-16 60-22 92-18" fill="none" stroke="#E1A97C" stroke-width="10" stroke-linecap="round" opacity="0.7" filter="url(#soft2)"/>
+    <!-- side shading -->
+    <path d="M126 300c6 70 32 120 76 150" fill="none" stroke="#4E2816" stroke-width="22" opacity="0.35" filter="url(#soft)"/>
+    <path d="M474 300c-6 70-32 120-76 150" fill="none" stroke="#4E2816" stroke-width="22" opacity="0.35" filter="url(#soft)"/>
+    <!-- cheek highlights -->
+    <ellipse cx="200" cy="320" rx="38" ry="24" fill="#C68A5E" opacity="0.55" filter="url(#soft)"/>
+    <ellipse cx="402" cy="318" rx="38" ry="24" fill="#C68A5E" opacity="0.45" filter="url(#soft)"/>
+    <!-- forehead creases -->
+    <path d="M236 172c40-10 88-10 128 0M248 194c34-7 72-7 104 0" fill="none" stroke="#6A3A22" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+
+    <!-- eyebrows (raised, surprised) -->
+    <path d="M178 214c22-22 62-28 92-14-30-4-62 2-88 22z" fill="#1A0F09" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M422 214c-22-22-62-28-92-14 30-4 62 2 88 22z" fill="#1A0F09" stroke="#111111" stroke-width="3" stroke-linejoin="round"/>
+
+    <!-- eyes -->
+    <path d="M182 262c18-26 70-30 96-2-24 18-72 22-96 2z" fill="#F4EEE6" stroke="#111111" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M418 262c-18-26-70-30-96-2 24 18 72 22 96 2z" fill="#F4EEE6" stroke="#111111" stroke-width="5" stroke-linejoin="round"/>
+    <circle cx="232" cy="258" r="17" fill="url(#iris)"/>
+    <circle cx="368" cy="258" r="17" fill="url(#iris)"/>
+    <circle cx="232" cy="258" r="8" fill="#0A0503"/>
+    <circle cx="368" cy="258" r="8" fill="#0A0503"/>
+    <circle cx="238" cy="252" r="5" fill="#FFFFFF"/>
+    <circle cx="374" cy="252" r="5" fill="#FFFFFF"/>
+    <path d="M182 262c18-26 70-30 96-2" fill="none" stroke="#111111" stroke-width="7" stroke-linecap="round"/>
+    <path d="M418 262c-18-26-70-30-96-2" fill="none" stroke="#111111" stroke-width="7" stroke-linecap="round"/>
+    <path d="M190 284c20 10 54 10 78-2M410 284c-20 10-54 10-78-2" fill="none" stroke="#5E331E" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+
+    <!-- nose -->
+    <path d="M286 270c-4 30-14 50-24 62" fill="none" stroke="#6A3A22" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+    <ellipse cx="300" cy="320" rx="58" ry="34" fill="#A86A42" opacity="0.65" filter="url(#soft)"/>
+    <path d="M244 336c-14 6-12 26 6 28 14 2 24-4 30-2 8 4 32 4 40 0 6-2 16 4 30 2 18-2 20-22 6-28" fill="#8E5433" stroke="#111111" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <ellipse cx="270" cy="352" rx="13" ry="8" fill="#1A0D06"/>
+    <ellipse cx="330" cy="352" rx="13" ry="8" fill="#1A0D06"/>
+    <ellipse cx="300" cy="326" rx="16" ry="9" fill="#C08560" opacity="0.8" filter="url(#soft2)"/>
+
+    <!-- mustache stubble -->
+    <path d="M236 380c22-8 46-10 64-6 18-4 42-2 64 6" fill="none" stroke="#2A1A12" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+
+    <!-- lips -->
+    <path d="M226 396c24-14 52-16 74-8 22-8 50-6 74 8-20 6-46 8-74 8s-54-2-74-8z" fill="url(#lipU)" stroke="#111111" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M228 398c10 30 40 40 72 40s62-10 72-40c-22 6-46 8-72 8s-50-2-72-8z" fill="url(#lipL)" stroke="#111111" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M258 414c18 6 66 6 84 0" fill="none" stroke="#D99A8A" stroke-width="5" stroke-linecap="round" opacity="0.7"/>
+
+    <!-- goatee -->
+    <path d="M246 446c14 10 34 14 54 14s40-4 54-14c4 20-2 38-18 46-10 6-22 8-36 8s-26-2-36-8c-16-8-22-26-18-46z" fill="#1C120C" stroke="#111111" stroke-width="4" stroke-linejoin="round"/>
+    <g stroke="#3B271B" stroke-width="2.4" stroke-linecap="round">
+      <path d="M258 458l-3 9M270 462l-2 11M284 464l-1 12M298 465v12M312 464l1 12M326 462l2 11M340 458l3 9M270 482l-2 8M284 486l-1 9M300 487v9M316 486l1 9M330 482l2 8"/>
+    </g>
+  </g>
+  <circle cx="300" cy="300" r="290" fill="none" stroke="#111111" stroke-width="12"/>
+<g transform="rotate(-4 300 540)">
+  <rect x="173.368" y="508" width="265.264" height="74" rx="10" fill="#111111"/>
+  <rect x="167.368" y="502" width="265.264" height="74" rx="10" fill="#FFC400" stroke="#111111" stroke-width="6"/>
+  <path d="M199.91 516.6H206.73V534.89L215.41 516.6H222.23L214.108 532.534L222.35399999999998 560.0H215.224L209.458 540.656L206.73 546.174V560.0H199.91Z M228.392 549.708V546.298H234.84V550.204Q234.84 554.42 238.374 554.42Q241.90800000000002 554.42 241.90800000000002 550.204V540.47Q241.90800000000002 536.192 238.374 536.192Q234.84 536.192 234.84 540.47V540.842H228.392L229.632 516.6H247.612V522.8H235.708L235.15 533.154H235.274Q237.196 529.992 241.164 529.992Q244.88400000000001 529.992 246.806 532.534Q248.728 535.076 248.728 539.912V549.708Q248.728 554.978 246.12400000000002 557.799Q243.52 560.62 238.56 560.62Q233.6 560.62 230.99599999999998 557.799Q228.392 554.978 228.392 549.708Z M255.882 549.832V546.298H262.33000000000004V550.142Q262.33000000000004 554.42 265.86400000000003 554.42Q267.6 554.42 268.499 553.335Q269.398 552.25 269.398 549.522V545.988Q269.398 543.012 268.34400000000005 541.741Q267.29 540.47 264.934 540.47H262.64V534.27H265.12Q267.166 534.27 268.18899999999996 533.216Q269.212 532.162 269.212 529.682V526.52Q269.212 524.288 268.28200000000004 523.2339999999999Q267.35200000000003 522.18 265.802 522.18Q262.516 522.18 262.516 526.21V529.062H256.06800000000004V526.768Q256.06800000000004 521.56 258.641 518.77Q261.214 515.98 266.05 515.98Q270.94800000000004 515.98 273.49 518.739Q276.03200000000004 521.498 276.03200000000004 526.706V528.256Q276.03200000000004 531.79 274.85400000000004 533.929Q273.676 536.068 271.196 536.998V537.122Q273.862 538.114 275.04 540.346Q276.218 542.578 276.218 546.05V549.894Q276.218 555.102 273.645 557.861Q271.072 560.62 266.05 560.62Q261.028 560.62 258.45500000000004 557.8299999999999Q255.882 555.04 255.882 549.832Z  M296.60200000000003 549.708V526.892Q296.60200000000003 521.622 299.206 518.8009999999999Q301.81000000000006 515.98 306.77000000000004 515.98Q311.73 515.98 314.33400000000006 518.8009999999999Q316.93800000000005 521.622 316.93800000000005 526.892V530.612H310.49000000000007V526.458Q310.49000000000007 522.18 306.956 522.18Q303.422 522.18 303.422 526.458V550.204Q303.422 554.42 306.956 554.42Q310.49000000000007 554.42 310.49000000000007 550.204V541.71H307.08000000000004V535.51H316.93800000000005V549.708Q316.93800000000005 554.978 314.33400000000006 557.799Q311.73 560.62 306.77000000000004 560.62Q301.81000000000006 560.62 299.206 557.799Q296.60200000000003 554.978 296.60200000000003 549.708Z M324.09200000000004 549.708V516.6H330.91200000000003V550.204Q330.91200000000003 552.436 331.81100000000004 553.428Q332.71000000000004 554.42 334.38400000000007 554.42Q336.05800000000005 554.42 336.95700000000005 553.428Q337.85600000000005 552.436 337.85600000000005 550.204V516.6H344.42800000000005V549.708Q344.42800000000005 554.978 341.82400000000007 557.799Q339.2200000000001 560.62 334.26000000000005 560.62Q329.30000000000007 560.62 326.696 557.799Q324.09200000000004 554.978 324.09200000000004 549.708Z M352.264 516.6H362.37000000000006Q367.64000000000004 516.6 370.05800000000005 519.049Q372.47600000000006 521.498 372.47600000000006 526.582V529.248Q372.47600000000006 536.006 368.01200000000006 537.804V537.928Q370.492 538.672 371.515 540.966Q372.538 543.26 372.538 547.104V554.73Q372.538 556.59 372.66200000000003 557.7370000000001Q372.78600000000006 558.884 373.28200000000004 560.0H366.338Q365.966 558.946 365.842 558.0160000000001Q365.718 557.086 365.718 554.668V546.732Q365.718 543.756 364.75700000000006 542.578Q363.79600000000005 541.4 361.44000000000005 541.4H359.08400000000006V560.0H352.264ZM361.564 535.2Q363.61 535.2 364.63300000000004 534.146Q365.65600000000006 533.092 365.65600000000006 530.612V527.264Q365.65600000000006 524.908 364.8190000000001 523.854Q363.982 522.8 362.184 522.8H359.08400000000006V535.2Z M380.002 549.708V516.6H386.822V550.204Q386.822 552.436 387.721 553.428Q388.62 554.42 390.29400000000004 554.42Q391.968 554.42 392.867 553.428Q393.766 552.436 393.766 550.204V516.6H400.338V549.708Q400.338 554.978 397.73400000000004 557.799Q395.13000000000005 560.62 390.17 560.62Q385.21000000000004 560.62 382.606 557.799Q380.002 554.978 380.002 549.708Z" fill="#111111"/>
+</g>
+</svg>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join a K53 Guru live class</title>
+<meta property="og:title" content="Join a K53 Guru live class">
+<meta property="og:description" content="Tap to join the class in the K53 Guru app.">
+<meta property="og:image" content="logo.png">
+<style>
+  :root { --ink:#111; --yellow:#FFC400; --paper:#FFF8E6; --red:#E3242B; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--yellow); color: var(--ink); }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 20px 40px; text-align: center; }
+  img { width: 140px; height: 140px; border-radius: 50%; border: 4px solid var(--ink); }
+  h1 { font-size: 30px; line-height: 1.05; margin: 14px 0 4px; letter-spacing: .5px; text-transform: uppercase; }
+  .when { font-weight: 700; margin-bottom: 18px; }
+  .card { background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; box-shadow: 5px 5px 0 var(--ink); padding: 18px; text-align: left; }
+  .btn { display: block; width: 100%; padding: 16px; margin: 10px 0 0; border-radius: 14px; border: 3px solid var(--ink);
+         font-size: 18px; font-weight: 900; text-decoration: none; text-align: center; text-transform: uppercase; }
+  .primary { background: var(--red); color: #fff; box-shadow: 4px 4px 0 var(--ink); }
+  .secondary { background: var(--ink); color: var(--yellow); }
+  .step { margin: 6px 0; font-size: 15px; }
+  .muted { font-size: 13px; color: #444; margin-top: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.png" alt="The K53 Guru">
+  <div style="font-weight:900;letter-spacing:2px;margin-top:10px">K53 GURU · LIVE CLASS</div>
+  <h1 id="title">Live class</h1>
+  <div class="when" id="when"></div>
+
+  <div class="card">
+    <a id="open" class="btn primary" href="#">Join in the app</a>
+    <div id="noapp" class="hidden">
+      <p class="step"><b>Don't have the app yet?</b></p>
+      <p class="step">1. Download K53 Guru below and install it.</p>
+      <p class="step">2. Sign up (or log in).</p>
+      <p class="step">3. Come back to this message and tap the class link again.</p>
+    </div>
+    <a id="download" class="btn secondary" href="#">Download the app</a>
+    <p class="muted" id="ios"></p>
+  </div>
+  <p class="muted" id="desktop"></p>
+</main>
+<script>
+  // Store links: fill these in once the app is published.
+  var PLAY_STORE = '';
+  var APP_STORE = '';
+  var TEST_APK = 'https://github.com/KuhleYaka/K53-Guru-Mobile/releases/download/android-test/k53-guru.apk';
+
+  var q = new URLSearchParams(location.search);
+  var id = (q.get('c') || '').replace(/[^A-Za-z0-9_-]/g, '');
+  if (q.get('t')) document.getElementById('title').textContent = q.get('t');
+  if (q.get('w')) document.getElementById('when').textContent = q.get('w');
+
+  var ua = navigator.userAgent;
+  var android = /Android/i.test(ua);
+  var ios = /iPhone|iPad|iPod/i.test(ua);
+  var appLink = 'k53guru://open/class/' + id;
+  var here = location.href.split('#')[0];
+  var noApp = q.get('noapp') === '1';
+
+  var open = document.getElementById('open');
+  var dl = document.getElementById('download');
+  dl.href = android ? (PLAY_STORE || TEST_APK) : ios ? (APP_STORE || '#') : (PLAY_STORE || TEST_APK);
+
+  if (android) {
+    // Chrome opens the app if it is installed, otherwise comes back here to offer the download.
+    var fallback = here + (here.indexOf('?') >= 0 ? '&' : '?') + 'noapp=1';
+    open.href = 'intent://open/class/' + id + '#Intent;scheme=k53guru;package=za.co.k53guru.k53_guru;S.browser_fallback_url=' +
+      encodeURIComponent(fallback) + ';end';
+  } else {
+    open.href = appLink;
+  }
+  if (noApp) {
+    document.getElementById('noapp').classList.remove('hidden');
+    open.textContent = 'I installed it: join now';
+  }
+  if (ios && !APP_STORE) {
+    dl.classList.add('hidden');
+    var n = document.getElementById('ios');
+    n.textContent = 'The iPhone app is coming soon. For now, join on an Android phone.';
+    n.classList.remove('hidden');
+  }
+  if (!android && !ios) {
+    document.getElementById('desktop').textContent = 'Open this link on your phone to join the class.';
+  }
+</script>
+</body>
+</html>
