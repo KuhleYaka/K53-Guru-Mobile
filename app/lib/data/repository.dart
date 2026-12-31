@@ -470,7 +470,7 @@ class K53Repository {
       req.write(jsonEncode({
         'room_name': 'class-$classId',
         'participant_name': isHost ? '$name (host)' : name,
-        'participant_identity': '${isHost ? 'host' : 'learner'}:${me.uid}',
+        'participant_identity': '${isHost ? 'host' : 'learner'}:${me.uid}:${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}',
       }));
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();

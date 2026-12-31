@@ -219,7 +219,8 @@ export const liveClassToken = onCall<{ classId: string }>(
 
     const name = (user.name as string | undefined) || req.auth.token.name || 'Learner';
     const at = new AccessToken(LIVEKIT_API_KEY.value(), LIVEKIT_API_SECRET.value(), {
-      identity: `${isHost ? 'host' : 'learner'}:${req.auth.uid}`,
+      // Unique per join, so the same account on two phones doesn't kick the first one out.
+      identity: `${isHost ? 'host' : 'learner'}:${req.auth.uid}:${Date.now().toString(36)}`,
       name: isHost ? `${name} (host)` : name,
       ttl: '3h',
     });

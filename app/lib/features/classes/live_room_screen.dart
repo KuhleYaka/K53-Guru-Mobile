@@ -63,6 +63,19 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
   final _started = DateTime.now();
   Timer? _tick;
   Timer? _demoTimer;
+  bool _reconnecting = false;
+  bool _leaving = false;
+  final _notices = <({String text, DateTime at})>[];
+
+  String _display(Participant p) {
+    final n = p.name.isEmpty ? 'Someone' : p.name;
+    return n;
+  }
+
+  void _notice(String text) {
+    if (!mounted) return;
+    setState(() => _notices.add((text: text, at: DateTime.now())));
+  }
 
   bool get _demo => demoMode || _access?.url == 'demo';
   bool get _isHost => _access?.isHost ?? false;
@@ -74,6 +87,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       _reactions.removeWhere((r) => DateTime.now().difference(r.at).inMilliseconds > 2500);
+      _notices.removeWhere((n) => DateTime.now().difference(n.at).inSeconds > 4);
       setState(() {});
     });
     _join();
@@ -95,18 +109,43 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
         }
         return;
       }
-      final room = Room(roomOptions: const RoomOptions(adaptiveStream: true, dynacast: true));
+      final room = Room(
+        roomOptions: const RoomOptions(
+          adaptiveStream: true,
+          dynacast: true,
+          // Phones play class audio through the loudspeaker (headphones still win), like Teams.
+          defaultAudioOutputOptions: AudioOutputOptions(speakerOn: true),
+        ),
+      );
       room.addListener(_onChange);
       final events = room.createListener()
         ..on<DataReceivedEvent>((e) => _onData(e.data, e.participant?.name ?? 'Someone'))
         ..on<ParticipantConnectedEvent>((e) {
+          _notice('${_display(e.participant)} joined');
           // Bring late joiners up to date with the board and the open quiz.
           if (_isHost) {
             if (_board) _send({'t': 'board', 'on': true, 'strokes': _strokes.map((s) => s.toJson()).toList()});
             if (_poll != null) _send({'t': 'poll', 'q': _poll!.question.id});
           }
+        })
+        ..on<ParticipantDisconnectedEvent>((e) => _notice('${_display(e.participant)} left'))
+        ..on<RoomReconnectingEvent>((_) => setState(() => _reconnecting = true))
+        ..on<RoomReconnectedEvent>((_) => setState(() => _reconnecting = false))
+        ..on<RoomDisconnectedEvent>((e) {
+          if (!mounted || _leaving) return;
+          setState(() {
+            _room = null;
+            _error = e.reason == DisconnectReason.duplicateIdentity
+                ? 'You joined this class on another phone, so this one was disconnected.'
+                : e.reason == DisconnectReason.roomDeleted
+                    ? 'The class has ended.'
+                    : 'You were disconnected from the class. Check your connection and join again.';
+          });
         });
       await room.connect(access.url, access.token);
+      try {
+        await Hardware.instance.setSpeakerphoneOn(true);
+      } catch (_) {}
       if (access.isHost) {
         await room.localParticipant?.setMicrophoneEnabled(true);
         await room.localParticipant?.setCameraEnabled(true);
@@ -405,6 +444,7 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
       );
 
   Future<void> _leave({bool endForAll = false}) async {
+    _leaving = true;
     if (endForAll) await ref.read(repoProvider).setClassStatus(widget.classId, ClassStatus.ended);
     if (mounted) context.pop();
   }
@@ -654,6 +694,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
               ),
             ]),
           ),
+          if (_demo)
+            const _Banner('Preview: these are sample learners. Real classes run in the K53 Guru phone app.',
+                color: K53Colors.yellow),
+          if (_reconnecting) const _Banner('Reconnecting… check your internet.', color: K53Colors.red, light: true),
+          if (!_demo && _room != null && _room!.remoteParticipants.isEmpty)
+            _Banner(_isHost
+                ? 'You are live. Learners appear below as they join.'
+                : 'Waiting for the K53 Guru to join…'),
+          for (final n in _notices.reversed.take(3)) _Banner(n.text, color: K53Colors.white),
           if (_isHost && _hands.isNotEmpty)
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 14),
@@ -871,6 +920,32 @@ class _ParticipantTile extends StatelessWidget {
       muted: !participant.isMicrophoneEnabled(),
       highlight: highlight || participant.isSpeaking,
       video: cam == null ? null : VideoTrackRenderer(cam, fit: VideoViewFit.cover),
+    );
+  }
+}
+
+/// One-line status message at the top of the class (joins, leaves, connection).
+class _Banner extends StatelessWidget {
+  const _Banner(this.text, {this.color = K53Colors.asphalt, this.light = false});
+  final String text;
+  final Color color;
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = color == K53Colors.asphalt;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: dark ? Colors.white10 : color,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(text,
+          style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: dark || light ? K53Colors.white : K53Colors.ink)),
     );
   }
 }
