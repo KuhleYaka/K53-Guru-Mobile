@@ -14,6 +14,16 @@ if 'com.google.android.gms.ads.APPLICATION_ID' not in xml:
     xml = xml.replace('</application>',
         '        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
         '            android:value="ca-app-pub-3940256099942544~3347511713"/>\n    </application>', 1)
+if 'android:scheme="k53guru"' not in xml:
+    # Class invite links (k53guru://open/class/<id>) open the app at that screen.
+    xml = xml.replace('</activity>',
+        '    <intent-filter>\n'
+        '                <action android:name="android.intent.action.VIEW"/>\n'
+        '                <category android:name="android.intent.category.DEFAULT"/>\n'
+        '                <category android:name="android.intent.category.BROWSABLE"/>\n'
+        '                <data android:scheme="k53guru" android:host="open"/>\n'
+        '            </intent-filter>\n'
+        '            <meta-data android:name="flutter_deeplinking_enabled" android:value="true"/>\n        </activity>', 1)
 if 'IsolateHolderService' not in xml:
     # Foreground service that lets the Guru share his screen in live classes.
     xml = xml.replace('</application>',
@@ -22,7 +32,7 @@ if 'IsolateHolderService' not in xml:
         '            android:foregroundServiceType="mediaProjection"/>\n    </application>', 1)
 m.write_text(xml)
 
-for need in ['com.google.android.gms.ads.APPLICATION_ID', 'IsolateHolderService', 'FOREGROUND_SERVICE_MEDIA_PROJECTION', 'android.permission.INTERNET', 'K53 Guru']:
+for need in ['android:scheme="k53guru"', 'com.google.android.gms.ads.APPLICATION_ID', 'IsolateHolderService', 'FOREGROUND_SERVICE_MEDIA_PROJECTION', 'android.permission.INTERNET', 'K53 Guru']:
     if need not in xml:
         sys.exit(f'manifest patch failed: {need} missing')
 print(xml)

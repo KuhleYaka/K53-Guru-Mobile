@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'invite.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -206,6 +207,15 @@ class ClassDetailScreen extends ConsumerWidget {
                   ),
               ]),
             ),
+            if (c.status != ClassStatus.ended)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                child: OutlinedButton.icon(
+                  onPressed: () => showClassInvite(context, c),
+                  icon: const Icon(Icons.share),
+                  label: Text((user?.isAdmin ?? false) ? 'Invite learners (share link)' : 'Invite a friend'),
+                ),
+              ),
             Container(height: 2.5, color: K53Colors.ink),
             Expanded(child: ClassChat(classId: c.id, enabled: !locked)),
           ]);

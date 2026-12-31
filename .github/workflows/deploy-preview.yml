@@ -55,6 +55,8 @@ jobs:
             for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url);
           })()));
           JS
+          # Class invite page: opens the class in the app, or offers the download.
+          mkdir -p build/web/join && cp -r web_extra/join/. build/web/join/
           for f in favicon.png icons/Icon-192.png icons/Icon-512.png icons/Icon-maskable-192.png icons/Icon-maskable-512.png; do
             cp assets/brand/k53-guru-logo.png "build/web/$f"
           done

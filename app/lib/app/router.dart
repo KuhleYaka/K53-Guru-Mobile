@@ -25,6 +25,9 @@ import 'theme.dart';
 /// testers can use everything before payments are live.
 const _testBuild = bool.fromEnvironment('TEST_BUILD');
 
+/// Deep link (e.g. a class invite) waiting for the user to sign in.
+String? _pendingPath;
+
 const _publicPaths = {'/splash', '/welcome', '/auth'};
 const _openWithoutUnlock = {'/unlock', '/goal', '/access', '/school-mode'};
 
@@ -47,8 +50,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Keep the splash up for a few seconds when the app opens (or until "Let's go").
       if (path == '/splash' && !splashDone.value) return null;
       final signedIn = a.valueOrNull != null;
-      if (!signedIn) return _publicPaths.contains(path) && path != '/splash' ? null : '/welcome';
-      if (_publicPaths.contains(path)) return '/home';
+      if (!signedIn) {
+        // Opened a class link while logged out: go there after signing in.
+        if (!_publicPaths.contains(path)) _pendingPath = state.uri.toString();
+        return _publicPaths.contains(path) && path != '/splash' ? null : '/welcome';
+      }
+      if (_publicPaths.contains(path)) {
+        final next = _pendingPath;
+        _pendingPath = null;
+        return next ?? '/home';
+      }
       // R50 once-off unlock: until paid, only the unlock and settings screens are open.
       final u = user.value;
       if (_testBuild) return path == '/unlock' ? '/home' : null;

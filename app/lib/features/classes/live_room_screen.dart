@@ -16,6 +16,7 @@ import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import 'classes_screens.dart';
+import 'invite.dart';
 import 'teaching_tools.dart';
 
 /// Teams-style live class.
@@ -429,6 +430,15 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
               onTap: () {
                 Navigator.pop(c);
                 _startQuiz();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('Invite people (share class link)'),
+              onTap: () {
+                Navigator.pop(c);
+                final session = ref.read(classProvider(widget.classId)).valueOrNull;
+                if (session != null) showClassInvite(context, session);
               },
             ),
             ListTile(
