@@ -24,6 +24,11 @@ if 'android:scheme="k53guru"' not in xml:
         '                <data android:scheme="k53guru" android:host="open"/>\n'
         '            </intent-filter>\n'
         '            <meta-data android:name="flutter_deeplinking_enabled" android:value="true"/>\n        </activity>', 1)
+if 'android.speech.RecognitionService' not in xml:
+    # Live captions use the phone's speech recogniser.
+    xml = xml.replace('<application', '    <queries>\n        <intent>\n'
+        '            <action android:name="android.speech.RecognitionService"/>\n'
+        '        </intent>\n    </queries>\n    <application', 1)
 if 'IsolateHolderService' not in xml:
     # Foreground service that lets the Guru share his screen in live classes.
     xml = xml.replace('</application>',

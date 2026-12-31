@@ -46,6 +46,9 @@ class DemoRepository extends K53Repository {
   final _messages = <String, List<ChatMessage>>{};
   final _plans = <LaybyPlan>[];
   final _commissions = <Commission>[];
+  final _lobby = <String, Map<String, LobbyEntry>>{};
+  final _qa = <String, List<ClassQuestion>>{};
+  final _attendance = <String, Map<String, AttendanceRow>>{};
   int _ids = 0;
   String _id(String p) => '$p-${++_ids}';
 
@@ -558,7 +561,7 @@ class DemoRepository extends K53Repository {
   }
 
   @override
-  Future<LiveRoomAccess> joinClass(String classId) async {
+  Future<LiveRoomAccess> joinClass(String classId, {String? room}) async {
     final i = _classes.indexWhere((c) => c.id == classId);
     if (i >= 0) _classes[i] = _classes[i].copyWith(attendees: _classes[i].attendees + 1);
     _changed();
@@ -692,4 +695,125 @@ class DemoRepository extends K53Repository {
 
   @override
   Future<void> sendAnnouncement({required String title, required String body, required String topic, String? route}) async {}
+
+  // ---------- Classroom (preview) ----------
+
+  void _updateClassLocal(String classId, Json f) {
+    final i = _classes.indexWhere((c) => c.id == classId);
+    if (i >= 0) _classes[i] = _classes[i].merge(f);
+    _changed();
+  }
+
+  @override
+  Future<void> updateClass(String classId, Json fields) async => _updateClassLocal(classId, fields);
+
+  @override
+  Future<void> addToClassList(String classId, String field, String value) async {
+    final c = _classes.firstWhere((c) => c.id == classId);
+    final list = switch (field) { 'cohosts' => c.cohosts, 'removed' => c.removed, _ => c.slides };
+    _updateClassLocal(classId, {field: {...list, value}.toList()});
+  }
+
+  @override
+  Future<void> removeFromClassList(String classId, String field, String value) async {
+    final c = _classes.firstWhere((c) => c.id == classId);
+    final list = switch (field) { 'cohosts' => c.cohosts, 'removed' => c.removed, _ => c.slides };
+    _updateClassLocal(classId, {field: list.where((v) => v != value).toList()});
+  }
+
+  @override
+  Future<void> knock(String classId, String uid, String name) async {
+    (_lobby[classId] ??= {})[uid] = LobbyEntry(uid: uid, name: name, status: 'admitted', at: DateTime.now());
+    _changed();
+  }
+
+  @override
+  Stream<String?> watchMyLobbyStatus(String classId, String uid) => _watch(() => _lobby[classId]?[uid]?.status);
+
+  @override
+  Stream<List<LobbyEntry>> watchLobby(String classId) {
+    final l = _lobby[classId] ??= {
+      'demo-zodwa': LobbyEntry(uid: 'demo-zodwa', name: 'Zodwa', status: 'waiting', at: DateTime.now()),
+      'demo-kagiso': LobbyEntry(uid: 'demo-kagiso', name: 'Kagiso', status: 'waiting', at: DateTime.now()),
+    };
+    return _watch(() => l.values.toList());
+  }
+
+  @override
+  Future<void> setLobbyStatus(String classId, String uid, String status) async {
+    final e = _lobby[classId]?[uid];
+    if (e != null) _lobby[classId]![uid] = LobbyEntry(uid: uid, name: e.name, status: status, at: e.at);
+    _changed();
+  }
+
+  @override
+  Stream<List<ClassQuestion>> watchQuestions(String classId) {
+    final l = _qa[classId] ??= [
+      ClassQuestion(id: 'q1', text: 'Do I stop at a yield sign if the road is clear?', byUid: 'demo-naledi', byName: 'Naledi',
+          votes: const ['a', 'b', 'c'], answered: false, at: DateTime.now()),
+      ClassQuestion(id: 'q2', text: 'How far before turning must I signal?', byUid: 'demo-thabo', byName: 'Thabo',
+          votes: const ['a'], answered: false, at: DateTime.now()),
+    ];
+    return _watch(() => List.of(l));
+  }
+
+  @override
+  Future<void> askQuestion(String classId, String text) async {
+    (_qa[classId] ??= []).add(ClassQuestion(
+        id: _id('q'), text: text, byUid: _uid ?? 'me', byName: _user?.name ?? 'Me', votes: const [], answered: false, at: DateTime.now()));
+    _changed();
+  }
+
+  @override
+  Future<void> voteQuestion(String classId, String questionId, bool up) async {
+    final l = _qa[classId] ?? [];
+    final i = l.indexWhere((q) => q.id == questionId);
+    if (i < 0) return;
+    final q = l[i];
+    final me = _uid ?? 'me';
+    final votes = up ? {...q.votes, me}.toList() : q.votes.where((v) => v != me).toList();
+    l[i] = ClassQuestion(id: q.id, text: q.text, byUid: q.byUid, byName: q.byName, votes: votes, answered: q.answered, at: q.at);
+    _changed();
+  }
+
+  @override
+  Future<void> markQuestionAnswered(String classId, String questionId, bool answered) async {
+    final l = _qa[classId] ?? [];
+    final i = l.indexWhere((q) => q.id == questionId);
+    if (i < 0) return;
+    final q = l[i];
+    l[i] = ClassQuestion(id: q.id, text: q.text, byUid: q.byUid, byName: q.byName, votes: q.votes, answered: answered, at: q.at);
+    _changed();
+  }
+
+  @override
+  Future<void> recordAttendance(String classId, String name, {required bool joined, int seconds = 0}) async {
+    final m = _attendance[classId] ??= {};
+    final me = _uid ?? 'me';
+    final old = m[me];
+    m[me] = AttendanceRow(
+      uid: me,
+      name: name,
+      joinedAt: joined ? DateTime.now() : old?.joinedAt,
+      leftAt: joined ? old?.leftAt : DateTime.now(),
+      seconds: (old?.seconds ?? 0) + seconds,
+    );
+    _changed();
+  }
+
+  @override
+  Stream<List<AttendanceRow>> watchAttendance(String classId) {
+    final m = _attendance[classId] ??= {};
+    if (m.length < 3) {
+      final now = DateTime.now();
+      m['demo-thabo'] = AttendanceRow(uid: 'demo-thabo', name: 'Thabo', joinedAt: now.subtract(const Duration(minutes: 52)), leftAt: now, seconds: 3100);
+      m['demo-naledi'] = AttendanceRow(uid: 'demo-naledi', name: 'Naledi', joinedAt: now.subtract(const Duration(minutes: 40)), leftAt: now, seconds: 2400);
+    }
+    return _watch(() => m.values.toList());
+  }
+
+  @override
+  Future<void> uploadSlide(String classId, Uint8List bytes, String contentType) async {
+    await addToClassList(classId, 'slides', 'data:$contentType;base64,${base64Encode(bytes)}');
+  }
 }

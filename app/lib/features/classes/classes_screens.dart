@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'class_panels.dart' show addClassToCalendar;
 import 'invite.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -207,15 +208,29 @@ class ClassDetailScreen extends ConsumerWidget {
                   ),
               ]),
             ),
-            if (c.status != ClassStatus.ended)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                child: OutlinedButton.icon(
-                  onPressed: () => showClassInvite(context, c),
-                  icon: const Icon(Icons.share),
-                  label: Text((user?.isAdmin ?? false) ? 'Invite learners (share link)' : 'Invite a friend'),
-                ),
-              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Wrap(spacing: 8, runSpacing: 6, children: [
+                if (c.status != ClassStatus.ended)
+                  OutlinedButton.icon(
+                    onPressed: () => showClassInvite(context, c),
+                    icon: const Icon(Icons.share),
+                    label: Text((user?.isAdmin ?? false) ? 'Invite learners' : 'Invite a friend'),
+                  ),
+                if (c.status == ClassStatus.scheduled)
+                  OutlinedButton.icon(
+                    onPressed: () => addClassToCalendar(context, c),
+                    icon: const Icon(Icons.event),
+                    label: const Text('Add to calendar'),
+                  ),
+                if (user?.isAdmin ?? false)
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/class/${c.id}/attendance'),
+                    icon: const Icon(Icons.fact_check),
+                    label: const Text('Attendance'),
+                  ),
+              ]),
+            ),
             Container(height: 2.5, color: K53Colors.ink),
             Expanded(child: ClassChat(classId: c.id, enabled: !locked)),
           ]);

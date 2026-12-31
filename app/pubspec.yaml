@@ -30,6 +30,7 @@ dependencies:
   video_player: ^2.9.2
   chewie: ^1.8.5
   flutter_tts: ^4.2.0
+  speech_to_text: ^7.3.0
 
   # Money
   purchases_flutter: ^8.10.0

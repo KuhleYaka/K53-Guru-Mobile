@@ -432,15 +432,16 @@ class K53Repository {
   /// liveClassToken function is deployed (it needs the Blaze plan). Not for production.
   static const _devTokenServer = String.fromEnvironment('LIVEKIT_DEV_TOKEN_SERVER');
 
-  Future<LiveRoomAccess> joinClass(String classId) async {
-    if (_devTokenServer.isNotEmpty) return _joinWithDevTokenServer(classId);
-    final r = await functions.httpsCallable('liveClassToken').call({'classId': classId});
+  /// [room] is the main room (class-<id>) unless joining a breakout room (class-<id>-b<n>).
+  Future<LiveRoomAccess> joinClass(String classId, {String? room}) async {
+    if (_devTokenServer.isNotEmpty) return _joinWithDevTokenServer(classId, room: room);
+    final r = await functions.httpsCallable('liveClassToken').call({'classId': classId, if (room != null) 'room': room});
     final m = Map<String, dynamic>.from(r.data as Map);
     return LiveRoomAccess(url: m['url'] as String, token: m['token'] as String, isHost: m['isHost'] as bool? ?? false);
   }
 
   /// Same rules as the liveClassToken function, checked in the app for test builds.
-  Future<LiveRoomAccess> _joinWithDevTokenServer(String classId) async {
+  Future<LiveRoomAccess> _joinWithDevTokenServer(String classId, {String? room}) async {
     final me = auth.currentUser;
     if (me == null) throw const ClassJoinException('Please log in again to join the class.');
     final isHost = (await me.getIdTokenResult()).claims?['admin'] == true;
@@ -464,11 +465,11 @@ class K53Repository {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final req = await client.postUrl(Uri.parse('https://cloud-api.livekit.io/api/v2/sandbox/connection-details'));
-      final room = 'class-$classId';
+      final roomName = room ?? 'class-$classId';
       // Content-Type must be exactly "application/json": with "; charset=utf-8" the token
       // server ignores the body and puts every phone in its own random room.
       final bytes = utf8.encode(jsonEncode({
-        'room_name': room,
+        'room_name': roomName,
         'participant_name': isHost ? '$name (host)' : name,
         'participant_identity': '${isHost ? 'host' : 'learner'}:${me.uid}:${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}',
       }));
@@ -482,7 +483,7 @@ class K53Repository {
       if (res.statusCode != 200) throw ClassJoinException('The class server said no (${res.statusCode}). Try again.');
       final m = jsonDecode(body) as Map<String, dynamic>;
       final token = m['participant_token'] as String;
-      if (_tokenRoom(token) != room) {
+      if (_tokenRoom(token) != roomName) {
         throw const ClassJoinException('Could not get into the class room. Please try again.');
       }
       return LiveRoomAccess(url: m['server_url'] as String, token: token, isHost: isHost);
@@ -605,4 +606,75 @@ class K53Repository {
         'createdBy': auth.currentUser?.uid,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+  // ---------- Classroom (lobby, Q&A, attendance, settings) ----------
+
+  CollectionReference<Json> _cls(String classId, String sub) => db.collection('classes').doc(classId).collection(sub);
+
+  /// Teacher-side class settings: lobby, locked, cohosts, removed, breakouts, slides, spotlight.
+  Future<void> updateClass(String classId, Json fields) => db.collection('classes').doc(classId).update(fields);
+
+  Future<void> addToClassList(String classId, String field, String value) =>
+      db.collection('classes').doc(classId).update({field: FieldValue.arrayUnion([value])});
+
+  Future<void> removeFromClassList(String classId, String field, String value) =>
+      db.collection('classes').doc(classId).update({field: FieldValue.arrayRemove([value])});
+
+  Future<void> knock(String classId, String uid, String name) =>
+      _cls(classId, 'lobby').doc(uid).set({'name': name, 'status': 'waiting', 'at': FieldValue.serverTimestamp()});
+
+  Stream<String?> watchMyLobbyStatus(String classId, String uid) =>
+      _cls(classId, 'lobby').doc(uid).snapshots().map((d) => d.data()?['status'] as String?);
+
+  Stream<List<LobbyEntry>> watchLobby(String classId) =>
+      _cls(classId, 'lobby').snapshots().map((q) => q.docs.map(LobbyEntry.fromDoc).toList());
+
+  Future<void> setLobbyStatus(String classId, String uid, String status) =>
+      _cls(classId, 'lobby').doc(uid).update({'status': status});
+
+  Stream<List<ClassQuestion>> watchQuestions(String classId) =>
+      _cls(classId, 'questions').snapshots().map((q) => q.docs.map(ClassQuestion.fromDoc).toList());
+
+  Future<void> askQuestion(String classId, String text) {
+    final u = auth.currentUser!;
+    return _user(u.uid).get().then((d) => _cls(classId, 'questions').add({
+          'text': text,
+          'by': u.uid,
+          'name': (d.data()?['name'] as String?) ?? u.displayName ?? 'Learner',
+          'votes': <String>[],
+          'answered': false,
+          'at': FieldValue.serverTimestamp(),
+        }));
+  }
+
+  Future<void> voteQuestion(String classId, String questionId, bool up) {
+    final uid = auth.currentUser!.uid;
+    return _cls(classId, 'questions').doc(questionId).update({
+      'votes': up ? FieldValue.arrayUnion([uid]) : FieldValue.arrayRemove([uid]),
+    });
+  }
+
+  Future<void> markQuestionAnswered(String classId, String questionId, bool answered) =>
+      _cls(classId, 'questions').doc(questionId).update({'answered': answered});
+
+  /// Attendance: called when someone joins and when they leave (adds the time spent).
+  Future<void> recordAttendance(String classId, String name, {required bool joined, int seconds = 0}) async {
+    final uid = auth.currentUser?.uid;
+    if (uid == null) return;
+    await _cls(classId, 'attendance').doc(uid).set({
+      'name': name,
+      if (joined) 'joinedAt': FieldValue.serverTimestamp(),
+      if (!joined) 'leftAt': FieldValue.serverTimestamp(),
+      if (seconds > 0) 'seconds': FieldValue.increment(seconds),
+    }, SetOptions(merge: true));
+  }
+
+  Stream<List<AttendanceRow>> watchAttendance(String classId) =>
+      _cls(classId, 'attendance').snapshots().map((q) => q.docs.map(AttendanceRow.fromDoc).toList());
+
+  /// Uploads a slide picture for a class and adds it to the class's slide deck.
+  Future<void> uploadSlide(String classId, Uint8List bytes, String contentType) async {
+    final url = await uploadBytes('slides/$classId/${DateTime.now().millisecondsSinceEpoch}', bytes, contentType);
+    await addToClassList(classId, 'slides', url);
+  }
 }

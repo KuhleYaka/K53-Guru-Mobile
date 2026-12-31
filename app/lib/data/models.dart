@@ -497,6 +497,14 @@ class ClassSession {
     this.premiumOnly = false,
     this.recordingLessonId,
     this.attendees = 0,
+    this.lobby = false,
+    this.locked = false,
+    this.cohosts = const [],
+    this.removed = const [],
+    this.breakoutsOpen = false,
+    this.breakoutCount = 0,
+    this.breakoutAssign = const {},
+    this.slides = const [],
   });
 
   final String id;
@@ -504,6 +512,26 @@ class ClassSession {
   final String description;
   final String? moduleId;
   final String hostName;
+
+  /// Waiting room: learners wait until the Guru (or a co-host) lets them in.
+  final bool lobby;
+
+  /// No new learners can join.
+  final bool locked;
+
+  /// Learner uids who help run the class.
+  final List<String> cohosts;
+
+  /// Learner uids who were removed and may not rejoin.
+  final List<String> removed;
+
+  /// Breakout rooms: when open, learners move to room class-<id>-b<n>.
+  final bool breakoutsOpen;
+  final int breakoutCount;
+  final Map<String, int> breakoutAssign;
+
+  /// Slide images the Guru uploaded for this class.
+  final List<String> slides;
   final DateTime startAt;
   final int durationMin;
   final ClassStatus status;
@@ -533,8 +561,44 @@ class ClassSession {
       premiumOnly: m['premiumOnly'] as bool? ?? false,
       recordingLessonId: m['recordingLessonId'] as String?,
       attendees: (m['attendees'] as num?)?.toInt() ?? 0,
+      lobby: m['lobby'] as bool? ?? false,
+      locked: m['locked'] as bool? ?? false,
+      cohosts: _strings(m['cohosts']),
+      removed: _strings(m['removed']),
+      breakoutsOpen: (m['breakouts'] as Map?)?['open'] == true,
+      breakoutCount: ((m['breakouts'] as Map?)?['count'] as num?)?.toInt() ?? 0,
+      breakoutAssign: {
+        for (final e in (((m['breakouts'] as Map?)?['assign'] as Map?) ?? const {}).entries)
+          '${e.key}': (e.value as num).toInt(),
+      },
+      slides: _strings(m['slides']),
     );
   }
+
+  /// Applies a partial update (as written to Firestore) - used by the preview build.
+  ClassSession merge(Json f) => ClassSession(
+        id: id,
+        title: title,
+        description: description,
+        moduleId: moduleId,
+        hostName: hostName,
+        startAt: startAt,
+        durationMin: durationMin,
+        status: status,
+        premiumOnly: premiumOnly,
+        recordingLessonId: recordingLessonId,
+        attendees: attendees,
+        lobby: f['lobby'] as bool? ?? lobby,
+        locked: f['locked'] as bool? ?? locked,
+        cohosts: f.containsKey('cohosts') ? List<String>.from(f['cohosts'] as List) : cohosts,
+        removed: f.containsKey('removed') ? List<String>.from(f['removed'] as List) : removed,
+        breakoutsOpen: f.containsKey('breakouts') ? (f['breakouts'] as Map)['open'] == true : breakoutsOpen,
+        breakoutCount: f.containsKey('breakouts') ? ((f['breakouts'] as Map)['count'] as num? ?? 0).toInt() : breakoutCount,
+        breakoutAssign: f.containsKey('breakouts')
+            ? Map<String, int>.from((f['breakouts'] as Map)['assign'] as Map? ?? const {})
+            : breakoutAssign,
+        slides: f.containsKey('slides') ? List<String>.from(f['slides'] as List) : slides,
+      );
 
   ClassSession copyWith({ClassStatus? status, String? recordingLessonId, int? attendees}) => ClassSession(
         id: id,
@@ -548,6 +612,14 @@ class ClassSession {
         premiumOnly: premiumOnly,
         recordingLessonId: recordingLessonId ?? this.recordingLessonId,
         attendees: attendees ?? this.attendees,
+        lobby: lobby,
+        locked: locked,
+        cohosts: cohosts,
+        removed: removed,
+        breakoutsOpen: breakoutsOpen,
+        breakoutCount: breakoutCount,
+        breakoutAssign: breakoutAssign,
+        slides: slides,
       );
 }
 
@@ -642,6 +714,74 @@ class Commission {
       paidOut: m['status'] == 'paidOut',
       createdAt: _date(m['createdAt']),
       paidOutAt: _date(m['paidOutAt']),
+    );
+  }
+}
+
+/// Someone in a class's waiting room.
+class LobbyEntry {
+  const LobbyEntry({required this.uid, required this.name, required this.status, this.at});
+  final String uid;
+  final String name;
+  final String status; // waiting | admitted | denied
+  final DateTime? at;
+
+  factory LobbyEntry.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return LobbyEntry(uid: d.id, name: m['name'] as String? ?? 'Learner', status: m['status'] as String? ?? 'waiting', at: _date(m['at']));
+  }
+}
+
+/// A question in a class's Q&A panel (learners upvote; the Guru marks it answered).
+class ClassQuestion {
+  const ClassQuestion({
+    required this.id,
+    required this.text,
+    required this.byUid,
+    required this.byName,
+    required this.votes,
+    required this.answered,
+    this.at,
+  });
+  final String id;
+  final String text;
+  final String byUid;
+  final String byName;
+  final List<String> votes;
+  final bool answered;
+  final DateTime? at;
+
+  factory ClassQuestion.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return ClassQuestion(
+      id: d.id,
+      text: m['text'] as String? ?? '',
+      byUid: m['by'] as String? ?? '',
+      byName: m['name'] as String? ?? 'Learner',
+      votes: _strings(m['votes']),
+      answered: m['answered'] as bool? ?? false,
+      at: _date(m['at']),
+    );
+  }
+}
+
+/// One person's attendance in a class.
+class AttendanceRow {
+  const AttendanceRow({required this.uid, required this.name, this.joinedAt, this.leftAt, this.seconds = 0});
+  final String uid;
+  final String name;
+  final DateTime? joinedAt;
+  final DateTime? leftAt;
+  final int seconds;
+
+  factory AttendanceRow.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return AttendanceRow(
+      uid: d.id,
+      name: m['name'] as String? ?? '',
+      joinedAt: _date(m['joinedAt']),
+      leftAt: _date(m['leftAt']),
+      seconds: (m['seconds'] as num?)?.toInt() ?? 0,
     );
   }
 }

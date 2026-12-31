@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/providers.dart';
 import '../features/admin/admin_screens.dart';
 import '../features/admin/payouts_screens.dart';
+import '../features/classes/class_panels.dart' show AttendanceScreen;
 import '../features/classes/classes_screens.dart';
 import '../features/classes/live_room_screen.dart';
 import '../features/home/home_screen.dart';
@@ -98,6 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/classes/new', builder: (_, __) => const ScheduleClassScreen()),
       GoRoute(path: '/class/:id', builder: (_, s) => ClassDetailScreen(classId: s.pathParameters['id']!)),
       GoRoute(path: '/class/:id/live', builder: (_, s) => LiveRoomScreen(classId: s.pathParameters['id']!)),
+      GoRoute(path: '/class/:id/attendance', builder: (_, s) => AttendanceScreen(classId: s.pathParameters['id']!)),
       GoRoute(path: '/syllabus', builder: (_, __) => const SyllabusScreen()),
       GoRoute(path: '/module/:id', builder: (_, s) => ModuleScreen(moduleId: s.pathParameters['id']!)),
       GoRoute(path: '/lesson/:id', builder: (_, s) => LessonScreen(lessonId: s.pathParameters['id']!)),

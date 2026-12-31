@@ -7,6 +7,10 @@ service cloud.firestore {
     function isMe(uid) { return signedIn() && request.auth.uid == uid; }
     // Admin is a custom claim set by the setAdmin function or scripts/make-admin.
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function isCohost(classId) {
+      return signedIn() && request.auth.uid in
+        get(/databases/$(database)/documents/classes/$(classId)).data.get('cohosts', []);
+    }
     function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
     // ---------- Users ----------
@@ -129,6 +133,27 @@ service cloud.firestore {
       }
       match /attendance/{uid} {
         allow read: if isAdmin() || isMe(uid);
+        allow create, update: if isMe(uid);
+      }
+      // Waiting room: a learner knocks; the Guru or a co-host lets them in.
+      match /lobby/{uid} {
+        allow read: if isMe(uid) || isAdmin() || isCohost(id);
+        allow create: if isMe(uid) && request.resource.data.status == 'waiting';
+        allow update: if ((isAdmin() || isCohost(id)) && changes().hasOnly(['status']))
+          || (isMe(uid) && request.resource.data.status == 'waiting');
+      }
+      // Q&A: anyone in the app asks and upvotes; teachers mark answered.
+      match /questions/{qid} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.by == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 500
+          && request.resource.data.votes.size() == 0 && request.resource.data.answered == false;
+        allow update: if (isAdmin() || isCohost(id))
+          || (signedIn() && changes().hasOnly(['votes'])
+              && request.resource.data.votes.toSet().difference(resource.data.votes.toSet())
+                   .union(resource.data.votes.toSet().difference(request.resource.data.votes.toSet()))
+                   .hasOnly([request.auth.uid]));
+        allow delete: if isAdmin();
       }
     }
 

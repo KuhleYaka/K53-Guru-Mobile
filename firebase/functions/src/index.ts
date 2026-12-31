@@ -193,7 +193,7 @@ export const setAdmin = onCall<{ email: string; admin: boolean }>(async (req) =>
 const LIVEKIT_API_KEY = defineSecret('LIVEKIT_API_KEY');
 const LIVEKIT_API_SECRET = defineSecret('LIVEKIT_API_SECRET');
 
-export const liveClassToken = onCall<{ classId: string }>(
+export const liveClassToken = onCall<{ classId: string; room?: string }>(
   { secrets: [LIVEKIT_API_KEY, LIVEKIT_API_SECRET] },
   async (req) => {
     if (!req.auth) throw new HttpsError('unauthenticated', 'Sign in first.');
@@ -206,7 +206,24 @@ export const liveClassToken = onCall<{ classId: string }>(
     const status = cls.get('status');
     const startAt = (cls.get('startAt') as Timestamp | undefined)?.toMillis() ?? 0;
 
+    const room = req.data.room ?? `class-${classId}`;
+    if (room !== `class-${classId}` && !room.startsWith(`class-${classId}-b`)) {
+      throw new HttpsError('invalid-argument', 'Unknown room.');
+    }
+    const cohost = ((cls.get('cohosts') as string[] | undefined) ?? []).includes(req.auth.uid);
     if (!isHost) {
+      if (((cls.get('removed') as string[] | undefined) ?? []).includes(req.auth.uid)) {
+        throw new HttpsError('permission-denied', 'You were removed from this class.');
+      }
+      if (cls.get('locked') === true) throw new HttpsError('permission-denied', 'The Guru has locked this class.');
+      if (cls.get('lobby') === true && !cohost) {
+        const knock = await db.collection('classes').doc(classId).collection('lobby').doc(req.auth.uid).get();
+        if (knock.get('status') !== 'admitted') throw new HttpsError('permission-denied', 'Wait for the Guru to let you in.');
+      }
+      if (room !== `class-${classId}`) {
+        const n = (cls.get('breakouts')?.assign ?? {})[req.auth.uid];
+        if (room !== `class-${classId}-b${n}`) throw new HttpsError('permission-denied', 'That is not your breakout room.');
+      }
       if (status === 'ended') throw new HttpsError('failed-precondition', 'This class has ended.');
       if (status !== 'live' && Date.now() < startAt - 10 * 60 * 1000) {
         throw new HttpsError('failed-precondition', 'The class opens 10 minutes before it starts.');
@@ -225,7 +242,7 @@ export const liveClassToken = onCall<{ classId: string }>(
       ttl: '3h',
     });
     at.addGrant({
-      room: `class-${classId}`,
+      room,
       roomJoin: true,
       canSubscribe: true,
       canPublish: true, // learners can unmute to ask questions; the host can mute them
