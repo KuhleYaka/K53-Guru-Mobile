@@ -243,3 +243,6 @@ export const liveClassToken = onCall<{ classId: string }>(
   },
 );
 export { createLaybyPlan, payfastCheckout, payfastDone, payfastItn } from './payfast';
+
+export * from './notifications';
+export * from './recordings';

@@ -22,6 +22,12 @@ service firebase.storage {
         && request.resource.size < 2 * 1024 * 1024 * 1024;
     }
 
+    // Automatic class recordings (written by LiveKit Egress): subscribers watch them.
+    match /recordings/{file} {
+      allow read: if signedIn() && (isAdmin() || isPremium());
+      allow write: if false;
+    }
+
     // Captions (WebVTT), thumbnails and sign images: any learner can read.
     match /captions/{file} {
       allow read: if signedIn();

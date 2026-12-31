@@ -9,10 +9,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/router.dart';
 import 'app/theme.dart';
+import 'data/models.dart';
 import 'data/providers.dart';
 import 'firebase_options.dart';
 import 'services/ads.dart';
 import 'services/billing.dart';
+import 'services/push.dart';
 import 'services/settings.dart';
 
 /// Run with --dart-define=USE_EMULATORS=true to use the local Firebase emulators.
@@ -60,6 +62,13 @@ class K53GuruApp extends ConsumerWidget {
     final router = ref.watch(routerProvider);
     final access = ref.watch(accessSettingsProvider);
 
+    Push.openRoute = (route) => router.push(route);
+    ref.listen(currentUserProvider, (_, next) {
+      final u = next.valueOrNull;
+      if (demoMode || u == null) return;
+      Push.start(uid: u.uid, premium: u.isPremium, school: u.role == UserRole.school);
+    });
+
     // Keep RevenueCat tied to the signed-in Firebase user.
     ref.listen(authProvider, (prev, next) {
       final uid = next.valueOrNull;
@@ -68,12 +77,14 @@ class K53GuruApp extends ConsumerWidget {
         Billing.identify(uid);
       } else if (uid == null && prev?.valueOrNull != null) {
         Billing.reset();
+        Push.stop();
       }
     });
 
     return MaterialApp.router(
       title: 'K53 Guru',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: Push.messenger,
       theme: buildTheme(highContrast: access.highContrast),
       routerConfig: router,
       builder: (context, child) {

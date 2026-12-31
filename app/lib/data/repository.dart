@@ -556,4 +556,33 @@ class K53Repository {
       .orderBy('createdAt', descending: true)
       .snapshots()
       .map((s) => s.docs.map(LaybyPlan.fromDoc).toList());
+
+  // ---------- Payouts & announcements (admin) ----------
+
+  Stream<List<Commission>> watchCommissions() => db
+      .collection('commissions')
+      .orderBy('createdAt', descending: true)
+      .limit(500)
+      .snapshots()
+      .map((q) => q.docs.map(Commission.fromDoc).toList());
+
+  /// Records that the school has been paid its share for these packages.
+  Future<void> markPaidOut(List<String> commissionIds) async {
+    final batch = db.batch();
+    for (final id in commissionIds) {
+      batch.update(db.collection('commissions').doc(id), {'status': 'paidOut', 'paidOutAt': FieldValue.serverTimestamp()});
+    }
+    await batch.commit();
+  }
+
+  /// Queues a push notification; the onAnnouncement function sends it to the topic.
+  Future<void> sendAnnouncement({required String title, required String body, required String topic, String? route}) =>
+      db.collection('announcements').add({
+        'title': title,
+        'body': body,
+        'topic': topic,
+        'route': route,
+        'createdBy': auth.currentUser?.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
 }

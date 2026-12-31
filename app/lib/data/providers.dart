@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/tests/test_engine.dart';
+import '../services/downloads.dart';
 import 'models.dart';
 import 'demo_repository.dart';
 import 'repository.dart';
@@ -94,3 +95,6 @@ final myPlansProvider = StreamProvider<List<LaybyPlan>>((ref) {
   if (uid == null) return Stream.value(const []);
   return ref.watch(repoProvider).watchMyPlans(uid);
 });
+
+/// Lessons saved on this phone for offline watching.
+final downloadsProvider = FutureProvider<List<DownloadedLesson>>((ref) => Downloads.list());

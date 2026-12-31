@@ -24,6 +24,11 @@ service cloud.firestore {
       allow update: if isMe(uid)
         && changes().hasOnly(['name', 'phone', 'licenceCode', 'goalDate', 'language']);
 
+      // Phones registered for push notifications.
+      match /devices/{token} {
+        allow read, write: if isMe(uid);
+      }
+
       match /progress/{moduleId} {
         allow read, write: if isMe(uid);
       }
@@ -128,7 +133,17 @@ service cloud.firestore {
     }
 
     // ---------- Server-only collections ----------
-    match /commissions/{id} { allow read: if isAdmin(); }
+    match /commissions/{id} {
+      allow read: if isAdmin();
+      // The Guru marks a school's share as paid out; amounts stay server-written.
+      allow update: if isAdmin() && changes().hasOnly(['status', 'paidOutAt'])
+        && request.resource.data.status == 'paidOut';
+    }
+    // Creator Studio push notifications (sent by the sendAnnouncement function).
+    match /announcements/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.topic in ['news', 'classes', 'premium', 'schools'];
+    }
     match /subscriptionEvents/{id} { allow read: if isAdmin(); }
     match /audit/{id} { allow read: if isAdmin(); }
   }

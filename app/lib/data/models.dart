@@ -601,3 +601,47 @@ class LiveRoomAccess {
   final String token;
   final bool isHost;
 }
+
+/// One completed lesson package: what the learner paid, the Guru's commission
+/// and what is owed to the school. Written by the PayFast function.
+class Commission {
+  const Commission({
+    required this.id,
+    required this.schoolId,
+    required this.schoolName,
+    required this.totalZar,
+    required this.rate,
+    required this.amountZar,
+    required this.paidOut,
+    this.createdAt,
+    this.paidOutAt,
+  });
+
+  final String id;
+  final String schoolId;
+  final String schoolName;
+  final int totalZar;
+  final double rate;
+  final int amountZar;
+  final bool paidOut;
+  final DateTime? createdAt;
+  final DateTime? paidOutAt;
+
+  /// What the school still has to receive for this package.
+  int get schoolShareZar => totalZar - amountZar;
+
+  factory Commission.fromDoc(DocumentSnapshot<Json> d) {
+    final m = d.data() ?? const {};
+    return Commission(
+      id: d.id,
+      schoolId: m['schoolId'] as String? ?? '',
+      schoolName: m['schoolName'] as String? ?? '',
+      totalZar: (m['totalZar'] as num?)?.toInt() ?? 0,
+      rate: (m['rate'] as num?)?.toDouble() ?? 0,
+      amountZar: (m['amountZar'] as num?)?.toInt() ?? 0,
+      paidOut: m['status'] == 'paidOut',
+      createdAt: _date(m['createdAt']),
+      paidOutAt: _date(m['paidOutAt']),
+    );
+  }
+}

@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../features/admin/admin_screens.dart';
+import '../features/admin/payouts_screens.dart';
 import '../features/classes/classes_screens.dart';
 import '../features/classes/live_room_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/learn/learn_screens.dart';
+import '../features/notifications/notifications_screen.dart';
 import '../features/onboarding/onboarding_screens.dart';
 import '../features/profile/profile_screens.dart';
 import '../features/school_mode/school_mode_screen.dart';
@@ -109,6 +111,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, s) => BookingScreen(schoolId: s.pathParameters['id']!, packageId: s.uri.queryParameters['package']),
       ),
       GoRoute(path: '/access', builder: (_, __) => const AccessScreen()),
+      GoRoute(path: '/downloads', builder: (_, __) => const DownloadsScreen()),
+      GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
+      GoRoute(path: '/admin/announce', builder: (_, __) => const AnnounceScreen()),
+      GoRoute(path: '/admin/payouts', builder: (_, __) => const PayoutsScreen()),
       GoRoute(path: '/admin', builder: (_, __) => const AdminHomeScreen()),
       GoRoute(path: '/admin/upload', builder: (_, __) => const AdminUploadScreen()),
       GoRoute(path: '/admin/questions', builder: (_, __) => const AdminQuestionsScreen()),

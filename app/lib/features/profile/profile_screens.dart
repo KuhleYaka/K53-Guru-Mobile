@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -117,6 +118,8 @@ class ProfileScreen extends ConsumerWidget {
               child: Column(children: [
                 _Link(user?.isPremium ?? false ? 'My subscription' : 'Go premium · R60/month', () => context.push('/subscribe')),
                 _Link('Change licence code or test date', () => context.push('/goal')),
+                if (!kIsWeb) _Link('Offline lessons (saved on this phone)', () => context.push('/downloads')),
+                _Link('Notifications', () => context.push('/notifications')),
                 _Link('Accessibility, language and data', () => context.push('/access')),
                 if (user?.role == UserRole.school)
                   _Link('School mode: my bookings', () => context.push('/school-mode'))

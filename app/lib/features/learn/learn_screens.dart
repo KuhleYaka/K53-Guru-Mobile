@@ -12,6 +12,7 @@ import '../../app/widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../services/ads.dart';
+import '../../services/downloads.dart';
 import '../../services/settings.dart';
 import '../../services/speech.dart';
 import '../classes/classes_screens.dart';
@@ -245,6 +246,10 @@ class LessonScreen extends ConsumerWidget {
                 Text(lesson.notes, style: const TextStyle(fontSize: 16, height: 1.45)),
               ],
               const SizedBox(height: 20),
+              if (!locked && Downloads.supported && !demoMode) ...[
+                _DownloadButton(lesson: lesson, premium: premium),
+                const SizedBox(height: 12),
+              ],
               if (!locked)
                 K53Button(
                   label: 'Mark as watched',
@@ -261,6 +266,147 @@ class LessonScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Save the lesson on the phone (premium) to watch without data.
+class _DownloadButton extends ConsumerStatefulWidget {
+  const _DownloadButton({required this.lesson, required this.premium});
+  final Lesson lesson;
+  final bool premium;
+
+  @override
+  ConsumerState<_DownloadButton> createState() => _DownloadButtonState();
+}
+
+class _DownloadButtonState extends ConsumerState<_DownloadButton> {
+  bool? _saved;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    Downloads.fileFor(widget.lesson.id).then((f) {
+      if (mounted) setState(() => _saved = f != null);
+    });
+  }
+
+  Future<void> _download() async {
+    setState(() => _progress = 0);
+    try {
+      final url = await ref.read(repoProvider).videoUrl(widget.lesson.videoPath);
+      await Downloads.download(
+        lessonId: widget.lesson.id,
+        title: widget.lesson.title,
+        url: url,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+      );
+      ref.invalidate(downloadsProvider);
+      if (mounted) {
+        setState(() {
+          _saved = true;
+          _progress = null;
+        });
+        showSnack(context, 'Saved. You can watch this lesson without data.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _progress = null);
+        showSnack(context, 'Download did not finish. Check your connection and try again.');
+      }
+    }
+  }
+
+  Future<void> _remove() async {
+    await Downloads.remove(widget.lesson.id);
+    ref.invalidate(downloadsProvider);
+    if (mounted) setState(() => _saved = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_saved == null) return const SizedBox.shrink();
+    if (!widget.premium) {
+      return OutlinedButton.icon(
+        onPressed: () => context.push('/subscribe'),
+        icon: const Icon(Icons.download_for_offline_outlined),
+        label: const Text('Premium: save lessons to watch offline'),
+      );
+    }
+    if (_progress != null) {
+      final p = _progress!;
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(p < 0 ? 'Saving to your phone…' : 'Saving to your phone… ${(p * 100).round()}%',
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        LinearProgressIndicator(value: p < 0 ? null : p),
+      ]);
+    }
+    return _saved!
+        ? OutlinedButton.icon(
+            onPressed: _remove,
+            icon: const Icon(Icons.offline_pin),
+            label: const Text('Saved on this phone · Remove'),
+          )
+        : OutlinedButton.icon(
+            onPressed: _download,
+            icon: const Icon(Icons.download),
+            label: const Text('Save to watch offline'),
+          );
+  }
+}
+
+/// Lessons saved on this phone.
+class DownloadsScreen extends ConsumerWidget {
+  const DownloadsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(downloadsProvider);
+    return Scaffold(
+      appBar: const K53TopBar(title: 'Offline lessons'),
+      body: AsyncBody(
+        value: list,
+        data: (items) => items.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('No lessons saved yet. Open a lesson and tap "Save to watch offline".',
+                    style: TextStyle(fontSize: 16)),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(18),
+                children: [
+                  for (final d in items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: K53Card(
+                        onTap: () => context.push('/lesson/${d.id}'),
+                        child: Row(children: [
+                          const Icon(Icons.offline_pin),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(d.title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                              Text(d.size, style: const TextStyle(color: K53Colors.muted)),
+                            ]),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              await Downloads.remove(d.id);
+                              ref.invalidate(downloadsProvider);
+                            },
+                          ),
+                        ]),
+                      ),
+                    ),
+                ],
+              ),
       ),
     );
   }
@@ -316,11 +462,15 @@ class _PlayerState extends ConsumerState<_Player> {
     try {
       final settings = ref.read(accessSettingsProvider);
       final lang = ref.read(currentUserProvider).valueOrNull?.language ?? 'en';
-      final url = await ref.read(repoProvider).videoUrl(widget.lesson.videoPath);
-      final video = VideoPlayerController.networkUrl(
-        Uri.parse(url),
-        closedCaptionFile: settings.captions && !demoMode ? _captions(lang) : null,
-      );
+      final local = demoMode ? null : await Downloads.fileFor(widget.lesson.id);
+      final captions = settings.captions && !demoMode && local == null ? _captions(lang) : null;
+      final VideoPlayerController video;
+      if (local != null) {
+        video = VideoPlayerController.file(local, closedCaptionFile: captions);
+      } else {
+        final url = await ref.read(repoProvider).videoUrl(widget.lesson.videoPath);
+        video = VideoPlayerController.networkUrl(Uri.parse(url), closedCaptionFile: captions);
+      }
       await video.initialize();
       if (!mounted) {
         await video.dispose();

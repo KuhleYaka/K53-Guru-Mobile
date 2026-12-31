@@ -45,6 +45,7 @@ class DemoRepository extends K53Repository {
   final _classes = <ClassSession>[];
   final _messages = <String, List<ChatMessage>>{};
   final _plans = <LaybyPlan>[];
+  final _commissions = <Commission>[];
   int _ids = 0;
   String _id(String p) => '$p-${++_ids}';
 
@@ -645,4 +646,50 @@ class DemoRepository extends K53Repository {
     final ids = _schools.where((s) => s.ownerUid == ownerUid).map((s) => s.id).toSet();
     return _watch(() => _plans.where((p) => ids.contains(p.schoolId)).toList());
   }
+
+  void _seedCommissions() {
+    if (_commissions.isNotEmpty) return;
+    final now = DateTime.now();
+    final rows = [
+      ('s1', 'Sample Driving School', 2900, 3, false),
+      ('s1', 'Sample Driving School', 1250, 9, false),
+      ('s2', 'Example Driving Academy', 5200, 12, false),
+      ('s3', 'Demo K53 School', 1250, 40, true),
+    ];
+    for (final (i, r) in rows.indexed) {
+      _commissions.add(Commission(
+        id: 'com-$i',
+        schoolId: r.$1,
+        schoolName: r.$2,
+        totalZar: r.$3,
+        rate: 0.1,
+        amountZar: (r.$3 * 0.1).round(),
+        paidOut: r.$5,
+        createdAt: now.subtract(Duration(days: r.$4)),
+        paidOutAt: r.$5 ? now.subtract(const Duration(days: 30)) : null,
+      ));
+    }
+  }
+
+  @override
+  Stream<List<Commission>> watchCommissions() {
+    _seedCommissions();
+    return _watch(() => List.of(_commissions));
+  }
+
+  @override
+  Future<void> markPaidOut(List<String> commissionIds) async {
+    for (var i = 0; i < _commissions.length; i++) {
+      final c = _commissions[i];
+      if (commissionIds.contains(c.id)) {
+        _commissions[i] = Commission(
+          id: c.id, schoolId: c.schoolId, schoolName: c.schoolName, totalZar: c.totalZar, rate: c.rate,
+          amountZar: c.amountZar, paidOut: true, createdAt: c.createdAt, paidOutAt: DateTime.now());
+      }
+    }
+    _changed();
+  }
+
+  @override
+  Future<void> sendAnnouncement({required String title, required String body, required String topic, String? route}) async {}
 }
