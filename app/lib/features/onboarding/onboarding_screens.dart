@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -156,6 +157,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  Future<void> _social(Future<bool?> Function() signIn) async {
+    setState(() => _busy = true);
+    try {
+      final isNew = await signIn();
+      if (isNew == true && mounted) context.go('/goal');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) showSnack(context, _message(e.code));
+    } catch (e) {
+      if (mounted) showSnack(context, 'Sign-in did not work. Please try again.');
+      debugPrint('Social sign-in: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _message(String code) => switch (code) {
         'email-already-in-use' => 'That email already has an account. Log in instead.',
         'invalid-email' => 'Check your email address.',
@@ -237,6 +253,30 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 busy: _busy,
                 onPressed: _submit,
               ),
+              const SizedBox(height: 16),
+              const Row(children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text('or', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+                Expanded(child: Divider()),
+              ]),
+              const SizedBox(height: 12),
+              _SocialButton(
+                label: 'Continue with Google',
+                mark: 'G',
+                onPressed: _busy ? null : () => _social(ref.read(repoProvider).signInWithGoogle),
+              ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+                const SizedBox(height: 10),
+                _SocialButton(
+                  label: 'Continue with Apple',
+                  mark: '',
+                  dark: true,
+                  onPressed: _busy ? null : () => _social(ref.read(repoProvider).signInWithApple),
+                ),
+              ],
               const SizedBox(height: 12),
               Center(
                 child: TextButton(
@@ -251,6 +291,33 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
     );
   }
+}
+
+class _SocialButton extends StatelessWidget {
+  const _SocialButton({required this.label, required this.mark, required this.onPressed, this.dark = false});
+  final String label;
+  final String mark;
+  final VoidCallback? onPressed;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 52,
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            backgroundColor: dark ? Colors.black : Colors.white,
+            foregroundColor: dark ? Colors.white : K53Colors.ink,
+            side: const BorderSide(color: K53Colors.ink, width: 2),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: onPressed,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Text(mark, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            const SizedBox(width: 10),
+            Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+      );
 }
 
 /// Pick a licence code and a target test date.

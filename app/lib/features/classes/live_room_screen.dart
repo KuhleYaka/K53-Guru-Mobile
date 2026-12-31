@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_background/flutter_background.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show Helper;
 import 'package:livekit_client/livekit_client.dart';
 
 import '../../app/theme.dart';
@@ -215,6 +218,41 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
     setState(() {});
   }
 
+  bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Android only lets an app capture the screen while a visible foreground service runs.
+  Future<bool> _startAndroidScreenService() async {
+    if (!await Helper.requestCapturePermission()) return false;
+    const config = FlutterBackgroundAndroidConfig(
+      notificationTitle: 'K53 Guru class',
+      notificationText: 'You are sharing your screen with the class.',
+      notificationImportance: AndroidNotificationImportance.normal,
+      notificationIcon: AndroidResource(name: 'ic_launcher', defType: 'mipmap'),
+    );
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        if (await FlutterBackground.initialize(androidConfig: config)) {
+          if (!FlutterBackground.isBackgroundExecutionEnabled) {
+            await FlutterBackground.enableBackgroundExecution();
+          }
+          return true;
+        }
+      } catch (e) {
+        debugPrint('Screen share service: $e');
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    return false;
+  }
+
+  Future<void> _stopAndroidScreenService() async {
+    try {
+      if (FlutterBackground.isBackgroundExecutionEnabled) await FlutterBackground.disableBackgroundExecution();
+    } catch (e) {
+      debugPrint('Screen share service stop: $e');
+    }
+  }
+
   Future<void> _toggleScreen() async {
     _screen = !_screen;
     try {
@@ -226,7 +264,11 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
           _demoScreen = null;
         }
       } else {
+        if (_screen && _isAndroid && !await _startAndroidScreenService()) {
+          throw StateError('screen capture not allowed');
+        }
         await _room?.localParticipant?.setScreenShareEnabled(_screen);
+        if (!_screen && _isAndroid) await _stopAndroidScreenService();
       }
       if (_screen && _board) await _toggleBoard();
     } catch (_) {

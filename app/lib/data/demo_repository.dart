@@ -213,6 +213,18 @@ class DemoRepository extends K53Repository {
   Future<void> signIn(String email, String password) async => _signInAs('The K53 Guru', null, admin: true);
 
   @override
+  Future<bool?> signInWithGoogle() async {
+    _signInAs('Google Learner', null);
+    return true;
+  }
+
+  @override
+  Future<bool?> signInWithApple() async {
+    _signInAs('Apple Learner', null);
+    return true;
+  }
+
+  @override
   Future<void> resetPassword(String email) async {}
 
   @override

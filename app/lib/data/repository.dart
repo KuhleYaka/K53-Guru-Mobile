@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../features/tests/test_engine.dart';
 import 'models.dart';
@@ -62,9 +63,63 @@ class K53Repository {
   Future<void> signIn(String email, String password) =>
       auth.signInWithEmailAndPassword(email: email, password: password);
 
+  /// OAuth web client id of the k53-guru project (public; required by Google sign-in on Android).
+  static const googleServerClientId = '701085921112-qve12dc362ecv3464i3frp19kbcqee82.apps.googleusercontent.com';
+  static bool _googleReady = false;
+
+  /// Signs in with Google. Returns true for a brand-new account, null if the user cancelled.
+  Future<bool?> signInWithGoogle() async {
+    final g = GoogleSignIn.instance;
+    if (!_googleReady) {
+      await g.initialize(serverClientId: googleServerClientId);
+      _googleReady = true;
+    }
+    final GoogleSignInAccount account;
+    try {
+      account = await g.authenticate();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
+    }
+    final cred = await auth.signInWithCredential(
+      GoogleAuthProvider.credential(idToken: account.authentication.idToken),
+    );
+    return _ensureProfile(cred);
+  }
+
+  /// Sign in with Apple (iPhone). Returns true for a brand-new account, null if cancelled.
+  Future<bool?> signInWithApple() async {
+    try {
+      final cred = await auth.signInWithProvider(AppleAuthProvider()..addScope('email')..addScope('name'));
+      return _ensureProfile(cred);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'canceled' || e.code == 'web-context-canceled') return null;
+      rethrow;
+    }
+  }
+
+  /// Creates the learner profile the first time someone signs in with Google or Apple.
+  Future<bool> _ensureProfile(UserCredential cred) async {
+    final u = cred.user!;
+    final doc = await _user(u.uid).get();
+    if (doc.exists) return false;
+    await _user(u.uid).set({
+      'name': u.displayName ?? (u.email?.split('@').first ?? 'Learner'),
+      'phone': u.phoneNumber,
+      'licenceCode': '2',
+      'language': 'en',
+      'role': 'learner',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    return true;
+  }
+
   Future<void> resetPassword(String email) => auth.sendPasswordResetEmail(email: email);
 
-  Future<void> signOut() => auth.signOut();
+  Future<void> signOut() async {
+    if (_googleReady) await GoogleSignIn.instance.signOut();
+    await auth.signOut();
+  }
 
   // ---------- User ----------
 

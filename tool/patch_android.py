@@ -4,7 +4,8 @@ import re, sys, pathlib
 m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
 xml = m.read_text()
 perms = ['INTERNET', 'ACCESS_NETWORK_STATE', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'CAMERA',
-         'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'BLUETOOTH_CONNECT', 'WAKE_LOCK']
+         'RECORD_AUDIO', 'MODIFY_AUDIO_SETTINGS', 'BLUETOOTH_CONNECT', 'WAKE_LOCK',
+         'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_MEDIA_PROJECTION', 'POST_NOTIFICATIONS']
 block = ''.join(f'    <uses-permission android:name="android.permission.{p}"/>\n' for p in perms
                 if f'android.permission.{p}"' not in xml)
 xml = xml.replace('<application', block + '    <application', 1)
@@ -13,9 +14,15 @@ if 'com.google.android.gms.ads.APPLICATION_ID' not in xml:
     xml = xml.replace('</application>',
         '        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
         '            android:value="ca-app-pub-3940256099942544~3347511713"/>\n    </application>', 1)
+if 'IsolateHolderService' not in xml:
+    # Foreground service that lets the Guru share his screen in live classes.
+    xml = xml.replace('</application>',
+        '        <service android:name="de.julianassmann.flutter_background.IsolateHolderService"\n'
+        '            android:enabled="true" android:exported="false"\n'
+        '            android:foregroundServiceType="mediaProjection"/>\n    </application>', 1)
 m.write_text(xml)
 
-for need in ['com.google.android.gms.ads.APPLICATION_ID', 'android.permission.INTERNET', 'K53 Guru']:
+for need in ['com.google.android.gms.ads.APPLICATION_ID', 'IsolateHolderService', 'FOREGROUND_SERVICE_MEDIA_PROJECTION', 'android.permission.INTERNET', 'K53 Guru']:
     if need not in xml:
         sys.exit(f'manifest patch failed: {need} missing')
 print(xml)
@@ -33,6 +40,23 @@ if 'isMinifyEnabled' not in s and 'minifyEnabled' not in s:
         s = re.sub(r'(release\s*\{)', r'\1\n            minifyEnabled false\n            shrinkResources false\n            proguardFiles "proguard-rules.pro"', s, count=1)
 if 'isMinifyEnabled = false' not in s and 'minifyEnabled false' not in s:
     sys.exit('gradle patch failed: release block not found')
+# Sign with the fixed test key in the repo so updates install over older builds
+# and Google sign-in (registered SHA-1) works. Store releases use a private key.
+if 'k53test' not in s:
+    if g.suffix == '.kts':
+        s = s.replace('buildTypes {', 'signingConfigs {\n        create("k53test") {\n'
+            '            storeFile = file("../../branding/android/test-signing.jks")\n'
+            '            storePassword = "android"\n            keyAlias = "k53test"\n            keyPassword = "android"\n'
+            '        }\n    }\n    buildTypes {', 1)
+        s = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)', 'signingConfig = signingConfigs.getByName("k53test")', s)
+    else:
+        s = s.replace('buildTypes {', "signingConfigs {\n        k53test {\n"
+            "            storeFile file('../../branding/android/test-signing.jks')\n"
+            "            storePassword 'android'\n            keyAlias 'k53test'\n            keyPassword 'android'\n"
+            "        }\n    }\n    buildTypes {", 1)
+        s = s.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.k53test')
+if 'getByName("k53test")' not in s and 'signingConfigs.k53test' not in s:
+    sys.exit('gradle patch failed: signing config not applied')
 g.write_text(s)
 pathlib.Path('android/app/proguard-rules.pro').write_text(
     '-keep class androidx.work.** { *; }\n'
