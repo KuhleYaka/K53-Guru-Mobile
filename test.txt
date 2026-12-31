@@ -1,0 +1,20 @@
+
+::group::✅ Passing tests
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: buildMock uses the official section sizes: 28 + 28 + 8 = 64
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: buildMock only includes questions for the learner's code
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: buildMock never repeats a question
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: score passes only when every section passes
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: score exact pass marks pass
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: score unanswered questions count as wrong
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: score topic quiz pass mark is 80%
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/test_engine_test.dart: TestFormat.fromMap falls back to the standard format
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/question_csv_test.dart: parses quotes, commas and escaped quotes
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/question_csv_test.dart: the template imports cleanly
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/question_csv_test.dart: reports bad rows and keeps good ones
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/question_csv_test.dart: missing column is reported
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/teaching_tools_test.dart: whiteboard strokes survive the trip to other learners
+✅ /home/runner/work/K53-Guru-Mobile/K53-Guru-Mobile/app/test/teaching_tools_test.dart: live quiz counts votes
+::endgroup::
+
+🎉 14 tests passed.
+exit=0
