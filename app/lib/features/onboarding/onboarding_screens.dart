@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -10,27 +12,101 @@ import '../../app/theme.dart';
 import '../../app/widgets.dart';
 import '../../data/providers.dart';
 
-class SplashScreen extends StatelessWidget {
+/// Set once the splash has been on screen long enough (or the learner taps Let's go).
+final splashDone = ValueNotifier<bool>(false);
+
+class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
   @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+  late final AnimationController _road =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 3200), () => splashDone.value = true);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _road.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: K53Colors.yellow,
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const GuruPortrait(size: 200),
-              const SizedBox(height: 18),
-              Text('K53 GURU', style: K53Style.display(72)),
-              const Text('LEARN · PRACTISE · PASS',
-                  style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2)),
-              const SizedBox(height: 28),
-              const CircularProgressIndicator(color: K53Colors.ink),
-            ],
+        backgroundColor: K53Colors.asphalt,
+        body: Stack(children: [
+          // The road: a dashed yellow centre line moving towards the learner.
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _road,
+              builder: (_, __) => CustomPaint(painter: _RoadPainter(_road.value)),
+            ),
           ),
-        ),
+          SafeArea(
+            child: Column(children: [
+              const Spacer(flex: 3),
+              const GuruPortrait(size: 190),
+              const SizedBox(height: 14),
+              Text('K53 GURU', style: K53Style.display(72, color: K53Colors.white)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                decoration: BoxDecoration(color: K53Colors.yellow, borderRadius: BorderRadius.circular(6)),
+                child: const Text('LEARN · PRACTISE · PASS',
+                    style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2.5, color: K53Colors.ink)),
+              ),
+              const SizedBox(height: 10),
+              const Text('Your K53 learner and driver\'s licence coach',
+                  style: TextStyle(color: K53Colors.white, fontWeight: FontWeight.w700)),
+              const Spacer(flex: 4),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: K53Button(
+                  label: "Let's go",
+                  background: K53Colors.yellow,
+                  foreground: K53Colors.ink,
+                  shadow: K53Colors.ink,
+                  onPressed: () => splashDone.value = true,
+                ),
+              ),
+            ]),
+          ),
+        ]),
       );
+}
+
+class _RoadPainter extends CustomPainter {
+  _RoadPainter(this.t);
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width / 2;
+    final dash = Paint()
+      ..color = K53Colors.yellow
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round;
+    const len = 34.0, gap = 30.0;
+    for (var y = -len - gap + t * (len + gap); y < size.height; y += len + gap) {
+      canvas.drawLine(Offset(x, y), Offset(x, y + len), dash);
+    }
+    final edge = Paint()
+      ..color = Colors.white24
+      ..strokeWidth = 3;
+    canvas.drawLine(Offset(size.width * 0.12, 0), Offset(size.width * 0.12, size.height), edge);
+    canvas.drawLine(Offset(size.width * 0.88, 0), Offset(size.width * 0.88, size.height), edge);
+  }
+
+  @override
+  bool shouldRepaint(_RoadPainter old) => old.t != t;
 }
 
 class WelcomeScreen extends StatelessWidget {

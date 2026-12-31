@@ -39,11 +39,13 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     initialLocation: '/splash',
-    refreshListenable: Listenable.merge([auth, user]),
+    refreshListenable: Listenable.merge([auth, user, splashDone]),
     redirect: (context, state) {
       final path = state.matchedLocation;
       final a = auth.value;
       if (a.isLoading) return path == '/splash' ? null : '/splash';
+      // Keep the splash up for a few seconds when the app opens (or until "Let's go").
+      if (path == '/splash' && !splashDone.value) return null;
       final signedIn = a.valueOrNull != null;
       if (!signedIn) return _publicPaths.contains(path) && path != '/splash' ? null : '/welcome';
       if (_publicPaths.contains(path)) return '/home';
