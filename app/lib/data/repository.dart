@@ -92,7 +92,7 @@ class K53Repository {
   Future<bool?> signInWithApple() async {
     try {
       final cred = await auth.signInWithProvider(AppleAuthProvider()..addScope('email')..addScope('name'));
-      return _ensureProfile(cred);
+      return await _ensureProfile(cred);
     } on FirebaseAuthException catch (e) {
       if (e.code == 'canceled' || e.code == 'web-context-canceled') return null;
       rethrow;
