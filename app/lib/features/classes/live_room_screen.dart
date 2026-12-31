@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_background/flutter_background.dart';
@@ -117,11 +118,26 @@ class _LiveRoomScreenState extends ConsumerState<LiveRoomScreen> {
         _events = events;
         _connecting = false;
       });
-    } catch (e) {
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('liveClassToken: ${e.code} ${e.message}');
       if (mounted) {
         setState(() {
           _connecting = false;
-          _error = 'Could not join the class. Check your connection and try again.';
+          _error = switch (e.code) {
+            'not-found' || 'unimplemented' || 'internal' || 'unavailable' =>
+              'Live classes are not switched on yet. They start working once the live video service is connected.',
+            'permission-denied' || 'failed-precondition' => e.message ?? 'You cannot join this class yet.',
+            'unauthenticated' => 'Please log in again to join the class.',
+            _ => 'Could not join the class (${e.code}). Please try again.',
+          };
+        });
+      }
+    } catch (e) {
+      debugPrint('Join class: $e');
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _error = 'Could not connect to the class. Check your internet connection and try again.';
         });
       }
     }
