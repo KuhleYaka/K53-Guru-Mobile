@@ -48,7 +48,7 @@ class AdminHomeScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider).valueOrNull;
     return _AdminGate(
       title: 'Creator Studio',
-      subtitle: 'Molo, ${user?.name.split(' ').first ?? 'Guru'}',
+      subtitle: 'Molo, ${user?.name ?? 'Guru'}',
       child: RefreshIndicator(
         onRefresh: () => ref.refresh(adminStatsProvider.future),
         child: ListView(
