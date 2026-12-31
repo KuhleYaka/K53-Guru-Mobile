@@ -42,7 +42,10 @@ if 'isMinifyEnabled = false' not in s and 'minifyEnabled false' not in s:
     sys.exit('gradle patch failed: release block not found')
 # Sign with the fixed test key in the repo so updates install over older builds
 # and Google sign-in (registered SHA-1) works. Store releases use a private key.
-if 'k53test' not in s:
+keystore = pathlib.Path('branding/android/test-signing.jks')
+if not keystore.exists():
+    print('No signing key secret: using the debug key (Google sign-in will not work).')
+elif 'k53test' not in s:
     if g.suffix == '.kts':
         s = s.replace('buildTypes {', 'signingConfigs {\n        create("k53test") {\n'
             '            storeFile = file("../../branding/android/test-signing.jks")\n'
@@ -55,7 +58,7 @@ if 'k53test' not in s:
             "            storePassword 'android'\n            keyAlias 'k53test'\n            keyPassword 'android'\n"
             "        }\n    }\n    buildTypes {", 1)
         s = s.replace('signingConfig signingConfigs.debug', 'signingConfig signingConfigs.k53test')
-if 'getByName("k53test")' not in s and 'signingConfigs.k53test' not in s:
+if keystore.exists() and 'getByName("k53test")' not in s and 'signingConfigs.k53test' not in s:
     sys.exit('gradle patch failed: signing config not applied')
 g.write_text(s)
 pathlib.Path('android/app/proguard-rules.pro').write_text(
